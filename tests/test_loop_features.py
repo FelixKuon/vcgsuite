@@ -56,3 +56,11 @@ def test_theta_qt_tp_is_invariant_to_dc_offset(df_kinematics, df_annotations):
     assert both.sum() > 10
     assert np.allclose(a.theta_QT_tp[both], b.theta_QT_tp[both], atol=1e-6)
     assert not np.allclose(a.theta_QT_deg.dropna(), b.theta_QT_deg.dropna(), atol=1e-3)
+
+
+def test_theta_qrs_t_svd_rcanon_resolves_sign_ambiguity(loop_features):
+    """Kanonisierte Spalte ist je Beat theta oder 180-theta des Rohwinkels (nur das Achsenvorzeichen unterscheidet sich)."""
+    d = loop_features["df_qrs"][["theta_QRS_T_svd", "theta_QRS_T_svd_rcanon"]].dropna()
+    assert len(d) > 0
+    raw, can = d.theta_QRS_T_svd.to_numpy(), d.theta_QRS_T_svd_rcanon.to_numpy()
+    assert np.all(np.isclose(can, raw, atol=1e-9) | np.isclose(can, 180.0 - raw, atol=1e-9))

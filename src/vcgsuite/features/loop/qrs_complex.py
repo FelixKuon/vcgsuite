@@ -124,7 +124,7 @@ def compute_qrs_features(df_analysis: pd.DataFrame,
         # unabhängig über zwei separate SVD-Berechnungen auf demselben
         # (Q_on, QRS-Ende)-Fenster bestimmt statt eine gemeinsame Quelle zu
         # nutzen und können dadurch leicht divergieren, siehe Analysebericht.
-        theta_QRS_P = theta_QRS_T_svd = np.nan
+        theta_QRS_P = theta_QRS_T_svd = theta_QRS_T_svd_rcanon = np.nan
         # Maximale Momentangeschwindigkeit (R-Peak Steilheit)
         QRS_max_speed = QRS_mean_speed = np.nan
         # G_QRS: Aktivierungsgradient früh/spät (analog G_APD)
@@ -176,6 +176,15 @@ def compute_qrs_features(df_analysis: pd.DataFrame,
                                  rec.get('T_axis_z', np.nan)])
                 if np.all(np.isfinite(t_ax)) and np.all(np.isfinite(QRS_axis)):
                     theta_QRS_T_svd = angle_between(QRS_axis, t_ax)
+                    # Vorzeichen-kanonisiert (2026-10-07, zusaetzliche Spalte, alte bleibt
+                    # unveraendert): die SVD-Achse hat ein beliebiges Vorzeichen, der
+                    # Rohwinkel springt deshalb je Beat zwischen theta und 180-theta (PTB-XL-
+                    # Pilot: 38 % der Aufnahmen mit >= 20 % Schlaegen jenseits 90 Grad).
+                    # Ausrichtung auf den Vektor am R-Peak (T-Achse = Integralvektor, eindeutig).
+                    if np.isfinite(t_rpk):
+                        r_vec = vcg[t2idx(t_rpk, t_vcg)]
+                        ax_c = -QRS_axis if np.dot(QRS_axis, r_vec) < 0 else QRS_axis
+                        theta_QRS_T_svd_rcanon = angle_between(ax_c, t_ax)
 
         rec.update({
             'QRS_area': QRS_area,
@@ -192,6 +201,7 @@ def compute_qrs_features(df_analysis: pd.DataFrame,
             'QRS_axis_svd_z': QRS_axis[2],
             'theta_QRS_P': theta_QRS_P,
             'theta_QRS_T_svd': theta_QRS_T_svd,
+            'theta_QRS_T_svd_rcanon': theta_QRS_T_svd_rcanon,
         })
 
         records.append(rec)
@@ -211,7 +221,7 @@ def compute_qrs_features(df_analysis: pd.DataFrame,
     new_cols = ['QRS_dur_ms', 'QRS_rise_ms', 'QRS_fall_ms', 'QRS_sym',
                 'QRS_area', 'QRS_rho', 'QRS_phi', 'QRS_dipol_norm',
                 'QRS_asym', 'QRS_round', 'QRS_max_speed', 'QRS_mean_speed',
-                'G_QRS', 'theta_QRS_P', 'theta_QRS_T_svd']
+                'G_QRS', 'theta_QRS_P', 'theta_QRS_T_svd', 'theta_QRS_T_svd_rcanon']
 
     print(f"df_qrs: {len(df_qrs)} Beats, {df_qrs.shape[1]} Spalten")
     print(df_qrs[new_cols].describe().round(4))

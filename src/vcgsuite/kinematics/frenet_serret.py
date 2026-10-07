@@ -59,8 +59,12 @@ def _local_stat(sig: np.ndarray, fn, lw: int) -> np.ndarray:
         lo_idx = np.clip(idx - lw, 0, None)
         hi_idx = np.clip(idx + lw + 1, None, n)
         counts = (hi_idx - lo_idx).astype(float)
-        csum  = np.concatenate(([0.0], np.cumsum(sig)))
-        csum2 = np.concatenate(([0.0], np.cumsum(sig * sig)))
+        # Varianz ist verschiebungsinvariant: vorher zentrieren, sonst löscht
+        # s2/n − mean² bei großem Gleichanteil aus (konstantes Signal 3.14 gab
+        # ~3e-8 statt 0; Fix 2026-10-07, in vcgsuite 0.1.0 noch als xfail).
+        x = sig - sig.mean() if n else sig
+        csum  = np.concatenate(([0.0], np.cumsum(x)))
+        csum2 = np.concatenate(([0.0], np.cumsum(x * x)))
         s  = csum[hi_idx]  - csum[lo_idx]
         s2 = csum2[hi_idx] - csum2[lo_idx]
         mean = s / counts

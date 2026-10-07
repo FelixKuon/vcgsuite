@@ -121,14 +121,20 @@ die tatsächlich verwendeten `HIERARCHICAL_WINDOWS` ersetzt.
 
 Bekannte, bewusst nicht aufgelöste Einschränkungen:
 
-- `theta_P_QRS` (P-Loop) und `theta_QRS_P` (QRS-Loop) werden über zwei
-  unabhängige SVD-Berechnungen bestimmt und können leicht divergieren
-  (siehe `TODO`-Kommentare in `features/loop/p_wave.py`/`qrs_complex.py`).
-- Der vektorisierte Fast-Path für die lokale Std-Abweichung in
-  `kinematics.frenet_serret._local_stat` weicht bei **konstanten** Signalen
-  durch Gleitkomma-Auslöschung (Präfixsummen-Formel) leicht vom exakten
-  Referenzwert 0.0 ab — für reale (nicht-konstante) Signale unauffällig,
-  als `xfail` in `tests/test_kinematics.py` dokumentiert, noch ungefixt.
+- `theta_P_QRS` (P-Loop) und `theta_QRS_P` (QRS-Loop) sind in der Praxis
+  bit-identisch, beruhen aber auf SVD-Hauptachsen mit **beliebigem Vorzeichen**
+  und springen deshalb je Beat zwischen θ und 180°−θ; ebenso `theta_QRS_T_svd`.
+  Für den QRS-T-Winkel gibt es die vorzeichen-kanonisierte Spalte
+  `theta_QRS_T_svd_rcanon` (QRS-Achse auf den R-Peak-Vektor ausgerichtet).
+- Die P-Wellen-Grenzen der hierarchischen Annotation liegen systematisch zu spät
+  (P_peak-Suchfenster R−145…R−95 ms; auf LUDB P_on im Median ~50 ms zu spät,
+  PR-Segment ~0 ms). P-Merkmale und Grundlinien, die von P_on abhängen, mit
+  Vorsicht verwenden.
+- Der Standard-Hochpass (FIR 1.5 Hz, 201 Taps fest) ist bei 500 Hz zu kurz
+  (Gleichanteil nur auf 0.17 der Leistung gedämpft, Durchlass erst ab ~5 Hz);
+  für ST/T-Analysen `hp_cutoff`/`hp_taps` anpassen.
+- `compute_rsa_hf_power` lieferte bis Version 0.1.0 ln(s²) statt ln(ms²)
+  (Offset −13.82); behoben.
 
 ## Tests
 

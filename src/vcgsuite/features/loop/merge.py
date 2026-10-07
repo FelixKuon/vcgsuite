@@ -17,7 +17,7 @@ P_COLS = ['beat_id',
 QRS_COLS = ['beat_id',
     'QRS_area', 'QRS_dipol_norm', 'QRS_rho', 'QRS_phi',
     'QRS_asym', 'G_QRS', 'QRS_max_speed', 'QRS_mean_speed',
-    'theta_QRS_T_svd', 'theta_QRS_P', 'QRS_dur_ms', 'QRS_sym',
+    'theta_QRS_T_svd', 'theta_QRS_T_svd_rcanon', 'theta_QRS_P', 'QRS_dur_ms', 'QRS_sym',
 ]
 
 T_COLS = ['beat_id',
