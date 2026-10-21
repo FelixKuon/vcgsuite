@@ -32,6 +32,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
+from .baseline import baseline_d
 from ._shared import (
     safe, t2idx, loop_area_3d, loop_svd, loop_dipol_norm,
     loop_asym, loop_roundness_fwhm, angle_between, resolve_fs,
@@ -128,7 +129,20 @@ def _compute_t_wave_params(row, df_sig: pd.DataFrame, prev_t_off: float = np.nan
     else:
         rec['theta_QT_deg'] = np.nan
 
-    # QRS-T-Winkel ab TP-Grundlinie: gleiche Flächenvektoren, aber die Integranden werden um die
+    # QRS-T-Winkel ab Grundlinie D (Standard seit 2026-10-12, siehe baseline.py). `theta_QT_tp` unten ist ÜBERHOLT:
+    # seine Grundlinie liegt zu 79 % in der P-Welle (LUDB) und verzerrt Niveau, HR-Kopplung und Frequenzgang.
+    rec['theta_QT_D'] = np.nan
+    rec['theta_QT_D_kind'] = np.nan
+    base_d, kind_d = baseline_d(df_sig, t_qon, prev_t_off)
+    if base_d is not None and qrs_df is not None and len(qrs_df) >= 3 and len(t_df) >= 3:
+        e_Qd = np.array([np.trapz(qrs_df[c] - b, tq) for c, b in zip('XYZ', base_d)])
+        e_Td = np.array([np.trapz(t_df[c] - b, tv) for c, b in zip('XYZ', base_d)])
+        nqd, ntd = np.linalg.norm(e_Qd), np.linalg.norm(e_Td)
+        if nqd > 0 and ntd > 0:
+            rec['theta_QT_D'] = float(np.degrees(np.arccos(np.clip(np.dot(e_Qd, e_Td) / (nqd * ntd), -1.0, 1.0))))
+            rec['theta_QT_D_kind'] = float(kind_d)
+
+    # [ÜBERHOLT, siehe oben] QRS-T-Winkel ab TP-Grundlinie: gleiche Flächenvektoren, aber die Integranden werden um die
     # isoelektrische Grundlinie verschoben. `theta_QT_deg` integriert ab dem Nullpunkt des
     # Hochpasses; der Versatz verzerrt den Absolutwert um 35–40° (Median 75–89° statt 38–52° mit TP-Grundlinie, Paced-Breathing-Daten).
     rec['theta_QT_tp'] = np.nan
@@ -271,6 +285,7 @@ def compute_t_wave_features(df_analysis: pd.DataFrame,
 
     # ── Vorhandene df_vagus-Features als Lookup ────────────────────────────
     vagus_cols = ['T_width_ms', 'QT_ms', 'QTc_Bazett', 'theta_QT_deg', 'theta_QT_tp',
+                  'theta_QT_D', 'theta_QT_D_kind',
                   'G_APD', 'G_APD_early', 'G_APD_late',
                   'T_mean_speed', 'T_max_speed', 'T_asym',
                   'T_r_max', 'T_r_mean',

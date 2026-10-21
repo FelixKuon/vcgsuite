@@ -47,14 +47,15 @@ df_r = ecg.compute_beat_rotation(df_annotations, df_analysis)
 | Modul | Inhalt |
 |---|---|
 | `vcgsuite.io` | Laden von EASI- und 12-Kanal-Rohdaten (`load_easi`, `load_ecg12`) |
-| `vcgsuite.preprocessing` | ZapLine (Netzfrequenz) + FIR-Filterpipeline |
+| `vcgsuite.preprocessing` | ZapLine (Netzfrequenz) + FIR-Filterpipeline; Zwei-Signal-Filter (`filter_pipeline_dual`: Annotation 1.5 Hz, Geometrie 0.5 Hz) |
 | `vcgsuite.transform` | EASI→Frank-XYZ und 12-Kanal→Frank-XYZ (IDT/KORS/QLSV/PLSV) |
 | `vcgsuite.pipeline` | Ende-zu-Ende-Orchestrator (`load_and_process`) |
 | `vcgsuite.kinematics` | Frenet-Serret-Kinematik (Geschwindigkeit, Krümmung, Torsion) |
 | `vcgsuite.detection` | R-Peak- und R-Turn-Detektion |
-| `vcgsuite.annotation` | Hierarchische Beat-Landmark-Annotation |
+| `vcgsuite.annotation` | Hierarchische Beat-Landmark-Annotation; optional globale, rotationsinvariante Wellengrenzen Q3/T3/M3 (`add_global_boundaries`) |
 | `vcgsuite.beats` | Beat-zu-Beat-Rotation, komplexe Amplitude, VLS |
-| `vcgsuite.features.loop` | P-/QRS-/T-Loop-Geometrie-Features + Merge |
+| `vcgsuite.features.loop` | P-/QRS-/T-Loop-Geometrie-Features + Merge; Grundlinie D (`baseline_d`, `geometry_frame`); zeitaufgelöste VCG-Merkmale `VM_*` (`compute_vcg_morph_features`) und `VD_*` (`compute_vcg_dir_features`) |
+| `vcgsuite.evaluation` | Auswertung von Wellengrenzen gegen Mehrableitungs-Referenzen (je Ableitung, nächste Ableitung, globale Grenze, Trivial-Detektor) |
 | `vcgsuite.hrv` | RR-Aufbereitung, HRV-Kennwerte, EDR-Extraktion |
 | `vcgsuite.viz` | Plotly-Visualisierungen (getrennt von der Berechnungslogik) |
 
@@ -106,6 +107,8 @@ Zum Ausführen: `pip install -e ".[viz,notebooks,validation]"` — die
 
 - [`docs/vcg_analysis_pipeline.md`](docs/vcg_analysis_pipeline.md) — Laden, Filtern, VCG-Transformation
 - [`docs/vcg_beat_annotation.md`](docs/vcg_beat_annotation.md) — Frenet-Serret-Beat-Annotation, Fenstergrenzen
+- [`docs/global_delineation.md`](docs/global_delineation.md) — globale Wellengrenzen Q3/T3/M3: Prinzip und Validierung
+- [`CHANGELOG.md`](CHANGELOG.md) — Änderungen je Version
 
 ## Herkunft & bekannte Einschränkungen
 
@@ -130,9 +133,21 @@ Bekannte, bewusst nicht aufgelöste Einschränkungen:
   (P_peak-Suchfenster R−145…R−95 ms; auf LUDB P_on im Median ~50 ms zu spät,
   PR-Segment ~0 ms). P-Merkmale und Grundlinien, die von P_on abhängen, mit
   Vorsicht verwenden.
-- Der Standard-Hochpass (FIR 1.5 Hz, 201 Taps fest) ist bei 500 Hz zu kurz
-  (Gleichanteil nur auf 0.17 der Leistung gedämpft, Durchlass erst ab ~5 Hz);
-  für ST/T-Analysen `hp_cutoff`/`hp_taps` anpassen.
+- **Seit 0.2.0 zwei Signale:** die Annotation läuft weiter auf dem früheren
+  Hochpass (1.5 Hz, 201 Taps; `ANNOTATION_HP`), weil der T-Beginn bei 0.5 Hz auf
+  LUDB nicht nichtunterlegen war; Winkel, Flächen und Grundlinien laufen auf
+  0.5 Hz mit an die Abtastrate angepasster Kernlänge (4 s). `load_and_process`
+  liefert dafür `X/Y/Z` (Annotation) und `Xg/Yg/Zg` (Geometrie);
+  `geometry_frame` tauscht die Geometriesignale ein. Wer die Zahlen von 0.1.x
+  reproduzieren will, setzt `hp_cutoff=1.5, hp_taps=201`.
+- Das T-Ende der hierarchischen Annotation (`t_T_off`) liegt auf LUDB im Mittel
+  ~100 ms zu spät; für QT und T-Ende die globale Grenze T3
+  (`add_global_boundaries`) verwenden. Für den QRS-T-Winkel ist `theta_QT_D`
+  (Grundlinie D) die validierte Größe; `theta_QT_deg` und `theta_QT_tp` sind
+  verzerrt bzw. überholt (Grundlinie in der P-Welle).
+- `VM_*`/`VD_*` (Präfixe der zeitaufgelösten VCG-Merkmale) hängen an der
+  Grundlinie D; ohne gültiges Fenster (z. B. bei hoher Herzfrequenz) bleiben
+  die Spalten NaN.
 - `compute_rsa_hf_power` lieferte bis Version 0.1.0 ln(s²) statt ln(ms²)
   (Offset −13.82); behoben.
 

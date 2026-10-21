@@ -61,3 +61,51 @@ def test_filter_pipeline_output_shape_matches_input_with_and_without_zapline():
     assert len(out_without) == len(signals)
     for s_in, s_out in zip(signals, out_without):
         assert len(s_out) == len(s_in)
+
+
+def test_hp_taps_scale_with_fs_and_are_odd():
+    from vcgsuite.preprocessing.filter import hp_taps_for
+    assert hp_taps_for(250) == 1001
+    assert hp_taps_for(500) == 2001
+    assert hp_taps_for(100) == 401
+
+
+def test_default_highpass_is_0p5_hz_and_removes_dc_at_500_hz():
+    # Regression: der alte Standard (1.5 Hz, 201 Taps) daempfte bei 500 Hz den Gleichanteil nur auf 0.17 der Leistung.
+    from vcgsuite.preprocessing.filter import fir_bandpass
+    fs = 500.0
+    n = int(fs * 10)                      # 10 s: kuerzer als 3*Taps, filtfilt braucht padlen < n
+    t = np.arange(n) / fs
+    sig = 1.0 + 0.5 * np.sin(2 * np.pi * 5.0 * t)
+    out = fir_bandpass([sig], fs=fs)[0]
+    assert out.shape == sig.shape
+    mid = slice(int(2 * fs), int(8 * fs))
+    assert abs(out[mid].mean()) < 0.05    # Gleichanteil weg
+    assert out[mid].std() > 0.3           # 5-Hz-Anteil bleibt (Amplitude 0.5 -> std 0.35)
+
+
+def test_legacy_highpass_still_reproducible():
+    from vcgsuite.preprocessing.filter import fir_bandpass
+    signals, fs = _make_signals(fs=250.0)
+    new = fir_bandpass(signals, fs=fs)
+    old = fir_bandpass(signals, fs=fs, hp_cutoff=1.5, hp_taps=201)
+    assert not np.allclose(new[0], old[0])
+
+
+def test_filter_pipeline_dual_annotation_is_legacy_and_geometry_is_default():
+    from vcgsuite.preprocessing.filter import filter_pipeline_dual, fir_bandpass
+    signals, fs = _make_signals(fs=250.0)
+    ann, geo = filter_pipeline_dual(signals, fs=fs, use_zapline=False)
+    assert np.allclose(ann[0], fir_bandpass(signals, fs=fs, hp_cutoff=1.5, hp_taps=201)[0])
+    assert np.allclose(geo[0], fir_bandpass(signals, fs=fs)[0])
+
+
+def test_fir_filtfilt_matches_scipy_filtfilt():
+    from scipy.signal import filtfilt, firwin
+    from vcgsuite.preprocessing.filter import _fir_filtfilt
+    rng = np.random.default_rng(0)
+    x = np.cumsum(rng.standard_normal(5000)) * 0.01 + np.sin(np.linspace(0, 60, 5000)) + 1.0
+    for taps, fc, kind in ((201, 1.5, False), (2001, 0.5, False), (21, 37.5, True)):
+        b = firwin(taps, fc, pass_zero=kind, fs=500.0)
+        pl = min(3 * taps, len(x) - 1)
+        assert np.allclose(_fir_filtfilt(b, x, pl), filtfilt(b, [1], x, padlen=pl), atol=1e-9, rtol=0)

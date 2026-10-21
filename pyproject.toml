@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "vcgsuite"
-version = "0.1.0"
+version = "0.2.0"
 description = "Python-Bibliothek zur EKG/VCG-Signalverarbeitung: 12-Kanal- und EASI-EKG zu Vektorkardiogramm, R-Zacken-Erkennung, ECG-derived respiration, Frenet-Serret-basierte Beat-Annotation, Loop-Feature-Extraktion und HRV-Analyse."
 readme = "README.md"
 license = { text = "MIT" }

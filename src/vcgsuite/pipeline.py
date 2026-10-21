@@ -30,7 +30,7 @@ from .config import FS, LEAD_ORDER
 from .utils import parse_subject_id
 from .io.easi import load_easi
 from .io.ecg12 import load_ecg12
-from .preprocessing.filter import filter_pipeline
+from .preprocessing.filter import filter_pipeline, fir_bandpass, zapline, ANNOTATION_HP
 from .transform.easi2frank import easi_to_frank_xyz
 from .transform.ecg12_to_frank import ecg12_to_frank_xyz
 
@@ -61,8 +61,8 @@ def load_and_process(
     use_zapline: bool = True,
     fline: float = 50.0,
     nremove_zap: int = 1,
-    hp_cutoff: float = 1.5,
-    hp_taps: int = 201,
+    hp_cutoff: float = 0.5,
+    hp_taps: int | None = None,
     lp_cutoff: float = 37.5,
     lp_taps: int = 21,
 
@@ -111,9 +111,11 @@ def load_and_process(
     nremove_zap : int
         DSS-Komponenten für ZapLine (nur relevant wenn use_zapline=True).
     hp_cutoff / lp_cutoff : float
-        Grenzfrequenzen FIR-Hochpass / Tiefpass in Hz.
+        Grenzfrequenzen FIR-Hochpass / Tiefpass in Hz (Hochpass-Default 0.5 Hz seit 2026-10-12;
+        frühere Pipeline: 1.5 Hz mit 201 Taps).
     hp_taps / lp_taps : int
-        Filter-Taps für FIR-Hochpass / Tiefpass.
+        Filter-Taps für FIR-Hochpass / Tiefpass. `hp_taps=None` (Default) skaliert den Hochpass-Kern
+        mit der Abtastrate (4 s, siehe `preprocessing.filter.hp_taps_for`).
     subject_id_fn : callable | None
         Optionale Funktion  filepath → (proband_id, subject_id)
         um die Standard-Regex-Logik (`parse_subject_id`) zu überschreiben.
@@ -168,45 +170,40 @@ def load_and_process(
     #  2. FILTERN  –  ZapLine → FIR HP → FIR LP
     # ─────────────────────────────────────────────
     if use_zapline:
-        print(f"  [Filter] ZapLine {fline} Hz  →  "
-              f"FIR HP {hp_cutoff} Hz / LP {lp_cutoff} Hz")
+        print(f"  [Filter] ZapLine {fline} Hz  →  Annotation HP {ANNOTATION_HP['hp_cutoff']} Hz, "
+              f"Geometrie HP {hp_cutoff} Hz / LP {lp_cutoff} Hz")
     else:
-        print(f"  [Filter] ZapLine übersprungen (use_zapline=False)  →  "
-              f"FIR HP {hp_cutoff} Hz / LP {lp_cutoff} Hz")
+        print(f"  [Filter] ZapLine übersprungen (use_zapline=False)  →  Annotation HP {ANNOTATION_HP['hp_cutoff']} Hz, "
+              f"Geometrie HP {hp_cutoff} Hz / LP {lp_cutoff} Hz")
 
-    signals = filter_pipeline(
-        raw_signals,
-        fs=fs,
-        fline=fline,
-        nremove_zap=nremove_zap,
-        hp_cutoff=hp_cutoff,
-        hp_taps=hp_taps,
-        lp_cutoff=lp_cutoff,
-        lp_taps=lp_taps,
-        use_zapline=use_zapline,
-    )
+    # Annotation läuft auf dem Legacy-Hochpass (ANNOTATION_HP), die Geometrie auf dem 0.5-Hz-Signal
+    # (hp_cutoff/hp_taps) -- LUDB-Neuvalidierung 2026-10-12. ZapLine nur einmal.
+    base = zapline(raw_signals, fs=fs, fline=fline, nremove=nremove_zap) if use_zapline else raw_signals
+    signals = fir_bandpass(base, fs=fs, lp_cutoff=lp_cutoff, lp_taps=lp_taps, **ANNOTATION_HP)
+    signals_geo = fir_bandpass(base, fs=fs, hp_cutoff=hp_cutoff, hp_taps=hp_taps,
+                               lp_cutoff=lp_cutoff, lp_taps=lp_taps)
 
     # ─────────────────────────────────────────────
     #  3. VCG-TRANSFORMATION
     # ─────────────────────────────────────────────
-    if mode == "easi":
-        v_is, v_es, v_as = signals[0], signals[1], signals[2]
-        X, Y, Z = easi_to_frank_xyz(v_is, v_es, v_as)
-        print("  [VCG]    EASI → Frank XYZ  (W · T)")
-    else:
-        ecg_filt_dict = {lead: signals[i] for i, lead in enumerate(lead_order)}
-        X, Y, Z = ecg12_to_frank_xyz(ecg_filt_dict, method=transform,
-                                      lead_order=lead_order)
+    def _vcg(sig):
+        if mode == "easi":
+            return easi_to_frank_xyz(sig[0], sig[1], sig[2])
+        return ecg12_to_frank_xyz({lead: sig[i] for i, lead in enumerate(lead_order)},
+                                  method=transform, lead_order=lead_order)
+
+    X, Y, Z = _vcg(signals)
+    Xg, Yg, Zg = _vcg(signals_geo)
+    print("  [VCG]    " + ("EASI → Frank XYZ  (W · T)" if mode == "easi" else f"12 Kanäle → XYZ ({transform})"))
 
     # ─────────────────────────────────────────────
     #  4. df_analysis ZUSAMMENSTELLEN
     # ─────────────────────────────────────────────
-    if mode == "easi":
-        signal_cols = {"V_IS": signals[0], "V_ES": signals[1], "V_AS": signals[2]}
-    else:
-        signal_cols = {lead: signals[i] for i, lead in enumerate(lead_order)}
+    names = ["V_IS", "V_ES", "V_AS"] if mode == "easi" else list(lead_order)
+    signal_cols = {n: signals[i] for i, n in enumerate(names)}
+    signal_cols.update({f"{n}_g": signals_geo[i] for i, n in enumerate(names)})   # Geometrie-Signal, s. geometry_frame
 
-    df_analysis = pd.DataFrame({"Time": t, "X": X, "Y": Y, "Z": Z, **signal_cols})
+    df_analysis = pd.DataFrame({"Time": t, "X": X, "Y": Y, "Z": Z, "Xg": Xg, "Yg": Yg, "Zg": Zg, **signal_cols})
 
     df_analysis.attrs["proband_id"] = proband_id
     df_analysis.attrs["subject_id"] = subject_id
