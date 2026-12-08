@@ -40,6 +40,11 @@ r_turn_times, _ = ecg.detect_r_turn(df_analysis, r_peak_times)
 
 df_annotations = ecg.annotate_all_beats(df_analysis, r_peak_times, r_turn_times)
 df_r = ecg.compute_beat_rotation(df_annotations, df_analysis)
+
+# Atemfrequenz eines Fensters (Suchbereich nach Herzfrequenz, Kombination RR + Amplitude + Rotation)
+df_rr = ecg.build_rr_dataframe(df_r)
+resp = ecg.estimate_resp_rate(df_rr, window=(60, 120))
+print(resp.rpm, resp.used, resp.agree, resp.hr_ok)   # siehe docs/atemfrequenz.md
 ```
 
 ## Modulübersicht
@@ -55,7 +60,7 @@ df_r = ecg.compute_beat_rotation(df_annotations, df_analysis)
 | `vcgsuite.annotation` | Hierarchische Beat-Landmark-Annotation |
 | `vcgsuite.beats` | Beat-zu-Beat-Rotation, komplexe Amplitude, VLS |
 | `vcgsuite.features.loop` | P-/QRS-/T-Loop-Geometrie-Features + Merge |
-| `vcgsuite.hrv` | RR-Aufbereitung, HRV-Kennwerte, EDR-Extraktion |
+| `vcgsuite.hrv` | RR-Aufbereitung, HRV-Kennwerte, EDR-Extraktion; Atemfrequenz mit Suchbereich nach Herzfrequenz und Kombination der EDR-Signale (`estimate_resp_rate`) |
 | `vcgsuite.viz` | Plotly-Visualisierungen (getrennt von der Berechnungslogik) |
 
 ## Beispiel-Notebooks
@@ -106,6 +111,7 @@ Zum Ausführen: `pip install -e ".[viz,notebooks,validation]"` — die
 
 - [`docs/vcg_analysis_pipeline.md`](docs/vcg_analysis_pipeline.md) — Laden, Filtern, VCG-Transformation
 - [`docs/vcg_beat_annotation.md`](docs/vcg_beat_annotation.md) — Frenet-Serret-Beat-Annotation, Fenstergrenzen
+- [`docs/atemfrequenz.md`](docs/atemfrequenz.md) — Atemfrequenz: Suchbereich nach Herzfrequenz, Kombination (CCA), Bestätigung, Prüfung — mit Begründung und Belegen
 
 ## Herkunft & bekannte Einschränkungen
 

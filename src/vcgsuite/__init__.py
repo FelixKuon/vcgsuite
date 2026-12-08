@@ -19,7 +19,7 @@ from .beats import compute_beat_rotation, compute_rpeak_ca, compute_vls
 
 # ── Teil 2: Features (P-/QRS-/T-Loop), HRV, Pipeline ──
 from .features import merge_loop_features
-from .hrv import compute_hrv_full, build_rr_dataframe
+from .hrv import compute_hrv_full, build_rr_dataframe, estimate_resp_rate
 from .pipeline import load_and_process
 
 __version__ = "0.1.0"
@@ -42,5 +42,6 @@ __all__ = [
     "merge_loop_features",
     "compute_hrv_full",
     "build_rr_dataframe",
+    "estimate_resp_rate",
     "load_and_process",
 ]
