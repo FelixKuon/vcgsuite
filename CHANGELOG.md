@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.0 (unveröffentlicht, lokal vorbereitet)
+## 0.2.0 (2026-12-09)
 
 **Neu**
 - `vcgsuite.annotation.add_global_boundaries` (dazu `qrs_bounds_q3`, `t_off_t3`, `p_wave_m3`): optionale globale,
@@ -28,7 +28,7 @@
 - Zero-Phase-FIR ohne `lfilter_zi` (rechnerisch identisch zu `filtfilt`, bei 2001 Taps ~10× schneller); `padlen` bei kurzen
   Aufnahmen begrenzt.
 
-**Bewusst nicht enthalten:** Aktivierungskarten (`activation`, Lizenz des Herzmeshs offen), Medianschlag und nicht-dipolare
+**Bewusst nicht enthalten:** Aktivierungskarten (`activation`), Medianschlag und nicht-dipolare
 Merkmale (Forschungsstand, kein Standard).
 
 **Prüfung:** 103 Tests grün; dieselbe Verarbeitungskette ist auf einer EASI-Aufnahme (zwei Fenster) und drei PTB-XL-Records

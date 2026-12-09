@@ -16,7 +16,7 @@
 #  (Spaltenname endet auf den Lead-Namen, z. B. `ST_V1_J60`). Die Pro-Lead-
 #  Spalten dienen ausdrücklich dem späteren Ablationsvergleich "hilft die
 #  3D-Geometrie allein schon, oder braucht es zusätzlich Einzel-Lead-
-#  Information" (siehe docs/ptbxl_classification_findings.md, Abschnitt 6b)
+#  Information" (eigene, unveröffentlichte Auswertung)
 #  — und sind direkt relevant für die EASI-Reduced-Lead-Fragestellung: wenn
 #  die Pro-Lead-Spalten in der Ablation kaum zusätzlichen Nutzen zeigen,
 #  spricht das dafür, dass eine aus wenigen Elektroden rekonstruierte VCG
@@ -40,7 +40,7 @@
 #              Biphasie-Erkennung der T-Welle (T_turn1↔T_turn2-Abstand und
 #              -Tiefe) statt nur der bisherigen Zweiteilung (Anstieg/Abfall
 #              um T_turn1). Bonus: da unser T_off-Suchfenster laut LUDB-
-#              Untersuchung (docs/ludb_projection_blindness_findings.md)
+#              Untersuchung (eigene Auswertung)
 #              vermutlich zu oft eine Struktur HINTER T_turn2 statt des
 #              echten T-Endes markiert, dient `QT_alt_ms` (Q_on→T_turn2)
 #              als T_off-unabhängige Alternative zu QT_ms/QTc_Bazett.
@@ -48,10 +48,8 @@
 #  `annotation/hierarchical.py` ein fixer Versatz R_peak−20ms, keine
 #  eigene Information.)
 #
-#  v5-Erweiterung (nach der N=1200-Auswertung von v3+v4, Abschnitte 10c/10d
-#  in ptbxl_classification_pilot.ipynb — siehe
-#  docs/ptbxl_classification_findings.md, Abschnitt 6f/6g für die
-#  Herleitung): reizt den "Engineering-Deckel" der bestehenden
+#  v5-Erweiterung (nach der N=1200-Auswertung von v3+v4, eigene
+#  Auswertung): reizt den "Engineering-Deckel" der bestehenden
 #  Punkt-/Skalar-Features weiter aus, bevor der volle Datensatz prozessiert
 #  wird.
 #    - **Achsen-Vorzeichen-Fix** (`_canonicalize_axis`): `QRS_axis_svd`/
@@ -73,7 +71,7 @@
 #      `ST_mag`/`ST_axis` als reine Skalare nicht abbilden. `ST_angle_
 #      QRSaxis_J60` ergänzt den vollen Winkel zur (jetzt kanonisierten)
 #      QRS-Achse.
-#    - **Transmuraler Repolarisationsgradient** (Nutzer-Idee):
+#    - **Transmuraler Repolarisationsgradient** (eigene Idee):
 #      `T_peak_end_ms` (klassischer Tpeak-Tend-Proxy, T_turn1→T_off) +
 #      `T_terminal_slope_3d` (Steigung des terminalen Abfalls) + bei
 #      vorhandenem T_turn2 aufgeteilt in `T_early_fall_slope_3d`/
@@ -152,8 +150,7 @@ def _canonicalize_axis(axis: np.ndarray, point: np.ndarray, baseline: np.ndarray
     vermutlich auch in `QRS_axis_svd`/`T_axis_svd`, wie sie in
     `qrs_complex.py`/`t_wave.py` exportiert werden (z. B. `theta_QRS_T_svd`),
     dort aber bewusst NICHT angefasst, um bereits erhobene/verglichene
-    Ergebnisse nicht rückwirkend zu verändern -- siehe
-    docs/ptbxl_classification_findings.md für die Einordnung.
+    Ergebnisse nicht rückwirkend zu verändern.
     """
     if not (np.all(np.isfinite(axis)) and np.all(np.isfinite(point)) and np.all(np.isfinite(baseline))):
         return axis
@@ -366,8 +363,8 @@ def compute_cycle_features(df_analysis: pd.DataFrame,
         # (Betrag) und `ST_axis` (eine Skalar-Projektion) allein können die
         # RICHTUNG der ST-Verschiebung nicht eindeutig festlegen -- genau
         # diese Richtung unterscheidet klinisch z. B. anteriore von
-        # inferiorer Infarktlokalisation (siehe docs/ptbxl_classification_
-        # findings.md, Abschnitt 6f: Pro-Lead-Spalten halfen MI am meisten
+        # inferiorer Infarktlokalisation (eigene Auswertung:
+        # Pro-Lead-Spalten halfen MI am meisten
         # von allen Klassen -- das ist ein indirekter Beleg dafür, dass die
         # Richtungsinformation fehlte und offenbar nützlich ist).
         rec['ST_dx_J60'] = rec['ST_dy_J60'] = rec['ST_dz_J60'] = np.nan
@@ -562,7 +559,7 @@ def compute_cycle_features(df_analysis: pd.DataFrame,
         if np.isfinite(t_qon) and np.isfinite(t_t2):
             rec['QT_alt_ms'] = (t_t2 - t_qon) * 1000
 
-        # ── v5: transmuraler Repolarisationsgradient (Nutzer-Idee) ───────────
+        # ── v5: transmuraler Repolarisationsgradient (eigene Idee) ───────────
         # Klassischer Tpeak-Tend-Proxy (T_turn1 -> T_off, ein etablierter
         # Marker für die transmurale Dispersion der Repolarisation, TDR) +
         # die STEIGUNG des terminalen Abfalls -- direktere Kennzahl für die

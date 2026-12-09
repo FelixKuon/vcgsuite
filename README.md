@@ -70,9 +70,6 @@ In `examples/notebooks/`:
 1. [`01_load_filter_annotate_visualize.ipynb`](examples/notebooks/01_load_filter_annotate_visualize.ipynb) — ausführlicher, gegen eine eigene Aufnahme (`sample_data/`, lokal, nicht versioniert): Laden, Filtern, VCG-Transformation, Kinematik, R-Peak-Erkennung, Beat-Annotation, 2D-/3D-Visualisierung
 2. [`02_feature_extraction.ipynb`](examples/notebooks/02_feature_extraction.ipynb) — P-/QRS-/T-Loop-Features, HRV-Kennwerte, EDR
 
-Ein drittes Notebook zur Aktivierungskarten-Berechnung (Herzmesh + Body-Surface-Potential)
-folgt in einer späteren Version, zusammen mit dem entsprechenden `vcgsuite.activation`-Modul.
-
 Zum Ausführen: `pip install -e ".[viz,notebooks]"`, dann
 `jupyter lab examples/notebooks/`. Pfad zur Beispieldatei ggf. in der
 jeweils ersten Code-Zelle anpassen.
