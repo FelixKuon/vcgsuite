@@ -32,6 +32,7 @@ import numpy as np
 import pandas as pd
 
 from ...config import FS as _DEFAULT_FS
+from ..._compat import trapezoid
 
 
 def resolve_fs(df_analysis: pd.DataFrame, fs: float | None = None) -> float:
@@ -86,7 +87,7 @@ def loop_dipol_norm(seg: np.ndarray, dt: float) -> float:
     (siehe Modul-Docstring: ersetzt das hartcodierte `dt = 1/250.0` aus
     dem Original).
     """
-    integral = np.trapz(seg, dx=dt, axis=0)
+    integral = trapezoid(seg, dx=dt, axis=0)
     return np.linalg.norm(integral)
 
 

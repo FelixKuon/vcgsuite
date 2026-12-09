@@ -59,7 +59,9 @@ def savgol_smooth(arr, window: int, polyorder: int) -> np.ndarray:
     np.ndarray, gleiche Länge wie Eingabe.
     """
     if isinstance(arr, pd.Series):
-        arr = arr.to_numpy(dtype=float)
+        # copy=True: ohne Kopie schrieb die NaN-Interpolation unten mit pandas < 3 in die übergebene Series (und damit in
+        # den DataFrame des Aufrufers); mit pandas 3 (Copy-on-Write) ist das Array schreibgeschützt.
+        arr = arr.to_numpy(dtype=float, copy=True)
     else:
         arr = np.asarray(arr, dtype=float).copy()
 

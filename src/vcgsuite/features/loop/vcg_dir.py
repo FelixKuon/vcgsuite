@@ -16,7 +16,7 @@ from .baseline import baseline_d_window
 from .vcg_morph import _ang
 from ._shared import safe, t2idx
 
-_TRAPZ = getattr(np, 'trapezoid', None) or np.trapz
+from ..._compat import trapezoid as _TRAPZ
 TERM_MS = (10, 20, 30, 40, 50, 60)
 TERM_UNIT_MS = (20, 40, 60)
 T_FINE_MS = (20, 40, 60)

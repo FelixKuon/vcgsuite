@@ -24,7 +24,7 @@ import pandas as pd
 from .baseline import baseline_d_window
 from ._shared import safe, t2idx, loop_svd
 
-_TRAPZ = getattr(np, 'trapezoid', None) or np.trapz
+from ..._compat import trapezoid as _TRAPZ
 INIT_MS = (20, 30, 40)
 TERM_MS = (20, 40)
 ST_MS = (0, 20, 40, 60, 80)
