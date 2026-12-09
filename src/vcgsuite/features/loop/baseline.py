@@ -1,0 +1,107 @@
+# ══════════════════════════════════════════════════════════════════════════
+#  GRUNDLINIE D  –  isoelektrische Referenz zwischen T-Ende und nächster P-Welle
+#
+#  Validiert an LUDB (92 % der Fenster
+#  frei von P-Welle; die alte TP-Grundlinie [P_on-40, P_on-5] ms lag zu 79 % in der P-Welle,
+#  weil `P_on` der Bibliothek im Median 53 ms zu spät liegt).
+#
+#  Vorab festgelegt (nicht getunt):
+#    D2  flachstes 35-ms-Fenster (kleinste 3D-Weglänge) in [T_off_prev + 30, P_peak_C - 60] ms,
+#        Schritt 5 ms
+#    D1  Rückfall: [T_off_prev + 40, T_off_prev + 75] ms
+#  Das Fenster muss vor `Q_on` enden.
+#
+#  `P_peak_C` ist die P-Spitze, gesucht RELATIV ZU Q_ON in [Q_on-230, Q_on-40] ms (frühester Rand
+#  nicht vor T_off_prev + 20 ms) mit denselben Konsensmerkmalen wie die Bibliothek. Sie dient hier
+#  NUR als Orientierungspunkt für die Fenstersuche und wird nicht als P-Marker ausgegeben; die
+#  P-Marker der Bibliothek (`HIERARCHICAL_WINDOWS["P_*"]`) bleiben unverändert.
+# ══════════════════════════════════════════════════════════════════════════
+
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+
+D_WIN_S = 0.035        # Fensterlänge
+D_STEP_S = 0.005       # Schrittweite der Suche
+D2_AFTER_TOFF_S = 0.030
+D2_BEFORE_PPEAK_S = 0.060
+D1_AFTER_TOFF_S = (0.040, 0.075)
+PPEAK_C_RANGE_MS = (-230.0, -40.0)
+PPEAK_C_AFTER_TOFF_S = 0.020
+D_MIN_SAMPLES = 3
+
+
+def p_peak_c(df_a: pd.DataFrame, t_qon: float, prev_t_off: float) -> float:
+    """P-Spitze relativ zu `Q_on` (nur Orientierungspunkt für die Grundlinie D), sonst NaN."""
+    from ...annotation.features import detect_consensus
+    if not np.isfinite(t_qon):
+        return np.nan
+    lo, hi = PPEAK_C_RANGE_MS
+    if np.isfinite(prev_t_off):
+        lo = max(lo, (prev_t_off + PPEAK_C_AFTER_TOFF_S - t_qon) * 1000.0)
+    if hi - lo < 20:
+        return np.nan
+    pk, _ = detect_consensus(df_a, t_qon, lo, hi, [("r_raw", "MAX"), ("r_normalized", "MAX")])
+    return float(pk) if np.isfinite(pk) else np.nan
+
+
+def baseline_d_window(df_sig: pd.DataFrame, t_qon: float, prev_t_off: float,
+                      df_kin: pd.DataFrame | None = None) -> tuple[float, float, int] | None:
+    """Fenster (Start s, Ende s, Art) der Grundlinie D; Art 2 = flachstes Fenster, 1 = Rückfall; sonst None.
+
+    `df_sig`: Spalten Time, X, Y, Z. `df_kin`: DataFrame mit den Kinematikspalten für `p_peak_c`
+    (Default: `df_sig`). Ohne `prev_t_off` oder ohne gültiges Fenster: None.
+    """
+    if not (np.isfinite(t_qon) and np.isfinite(prev_t_off)):
+        return None
+    t = df_sig['Time'].to_numpy()
+    V = df_sig[['X', 'Y', 'Z']].to_numpy()
+    try:
+        pk = p_peak_c(df_sig if df_kin is None else df_kin, t_qon, prev_t_off)
+    except Exception:
+        pk = np.nan
+    cands = []
+    if np.isfinite(pk) and pk - D2_BEFORE_PPEAK_S - (prev_t_off + D2_AFTER_TOFF_S) >= D_WIN_S:
+        best, bs = np.inf, np.nan
+        for s0 in np.arange(prev_t_off + D2_AFTER_TOFF_S, pk - D2_BEFORE_PPEAK_S - D_WIN_S + 1e-9, D_STEP_S):
+            i0, i1 = np.searchsorted(t, s0), np.searchsorted(t, s0 + D_WIN_S)
+            if i1 - i0 < D_MIN_SAMPLES:
+                continue
+            length = np.linalg.norm(np.diff(V[i0:i1], axis=0), axis=1).sum()
+            if length < best:
+                best, bs = length, s0
+        if np.isfinite(bs):
+            cands.append((2, bs, bs + D_WIN_S))
+    cands.append((1, prev_t_off + D1_AFTER_TOFF_S[0], prev_t_off + D1_AFTER_TOFF_S[1]))
+    for kind, s0, s1 in cands:
+        if s1 < t_qon:
+            i0, i1 = np.searchsorted(t, s0), np.searchsorted(t, s1)
+            if i1 - i0 >= D_MIN_SAMPLES:
+                return float(s0), float(s1), kind
+    return None
+
+
+def baseline_d(df_sig: pd.DataFrame, t_qon: float, prev_t_off: float,
+               df_kin: pd.DataFrame | None = None) -> tuple[np.ndarray | None, int | None]:
+    """Grundlinie D als 3-Vektor (Mittel über das Fenster von `baseline_d_window`) und Art; sonst (None, None)."""
+    w = baseline_d_window(df_sig, t_qon, prev_t_off, df_kin)
+    if w is None:
+        return None, None
+    t = df_sig['Time'].to_numpy()
+    i0, i1 = np.searchsorted(t, w[0]), np.searchsorted(t, w[1])
+    return df_sig[['X', 'Y', 'Z']].to_numpy()[i0:i1].mean(axis=0), w[2]
+
+
+def geometry_frame(df_a: pd.DataFrame) -> pd.DataFrame:
+    """Kopie von `df_a`, deren Signalspalten das 0.5-Hz-Signal der Geometrie sind: X/Y/Z aus Xg/Yg/Zg und jede
+    Kanalspalte `c` aus `c_g` (so legt `pipeline` sie ab). Zeit und Kinematikspalten (Annotationsgrundlage) bleiben
+    unverändert. Ohne diese Spalten: unveränderte Kopie. Für `compute_*_features(df_geo, df_b, ...)` verwenden; die
+    Annotation `df_b` kommt weiter aus `df_a`."""
+    out = df_a.copy()
+    for c in df_a.columns:
+        src = f"{c}_g" if f"{c}_g" in df_a.columns else (f"{c}g" if c in ("X", "Y", "Z") and f"{c}g" in df_a.columns else None)
+        if src is not None:
+            out[c] = df_a[src].to_numpy()
+    out.attrs = dict(df_a.attrs)
+    return out

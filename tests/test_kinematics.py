@@ -79,14 +79,8 @@ def local_stat_signal(request):
 @pytest.mark.parametrize("fn", [np.max, np.min, np.std])
 @pytest.mark.parametrize("lw", [1, 3, 10, 20])
 def test_local_stat_fast_paths_match_reference(local_stat_signal, fn, lw, request):
-    # KNOWN ISSUE (offen, siehe README "Herkunft & bekannte Einschränkungen"):
-    # std auf einem konstanten Signal weicht bei einigen Fenstergrößen über
-    # rtol/atol=1e-8 hinaus vom Referenzwert 0.0 ab -- die Praefixsummen-
-    # Formel (E[X^2] - E[X]^2) verliert bei konstantem Input durch
-    # Gleitkomma-Ausloeschung Genauigkeit. Fuer reale (nicht-konstante)
-    # Signale unauffaellig; noch nicht behoben.
-    if fn is np.std and request.node.callspec.id.startswith("constant-"):
-        pytest.xfail("std-Fast-Path: Gleitkomma-Ausloeschung bei konstantem Signal, ungefixt")
+    # Frueher KNOWN ISSUE (std bei konstantem Signal, Gleitkomma-Ausloeschung):
+    # behoben, `_local_stat` zentriert das Signal jetzt vor den Praefixsummen.
     expected = _local_stat_reference(local_stat_signal, fn, lw)
     got = _local_stat(local_stat_signal, fn, lw)
     # max/min sind exakt (Duplikat-invariant unter "nearest"-Padding, siehe

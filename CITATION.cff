@@ -5,12 +5,14 @@ title: "vcgsuite: A Python library for ECG/VCG signal processing"
 authors:
   - family-names: Kuon
     given-names: Felix
-version: 0.1.0
-date-released: 2026-09-16
+version: 0.2.0
+date-released: 2026-12-09
 license: MIT
 repository-code: "https://github.com/FelixKuon/vcgsuite"
 abstract: >
   vcgsuite converts 12-lead and EASI ECG recordings into vectorcardiograms
   (VCG), detects R-peaks, derives respiration from ECG (EDR), annotates beat
   landmarks using a Frenet-Serret geometry approach on the 3D VCG trajectory,
-  extracts P/QRS/T loop features, and computes HRV metrics.
+  extracts P/QRS/T loop features and time-resolved VCG direction features,
+  provides optional rotation-invariant global wave boundaries (QRS onset/offset,
+  T end, P wave), and computes HRV metrics.

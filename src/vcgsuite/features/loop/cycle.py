@@ -16,7 +16,7 @@
 #  (Spaltenname endet auf den Lead-Namen, z. B. `ST_V1_J60`). Die Pro-Lead-
 #  Spalten dienen ausdrücklich dem späteren Ablationsvergleich "hilft die
 #  3D-Geometrie allein schon, oder braucht es zusätzlich Einzel-Lead-
-#  Information" (siehe docs/ptbxl_classification_findings.md, Abschnitt 6b)
+#  Information" (eigene, unveröffentlichte Auswertung)
 #  — und sind direkt relevant für die EASI-Reduced-Lead-Fragestellung: wenn
 #  die Pro-Lead-Spalten in der Ablation kaum zusätzlichen Nutzen zeigen,
 #  spricht das dafür, dass eine aus wenigen Elektroden rekonstruierte VCG
@@ -40,7 +40,7 @@
 #              Biphasie-Erkennung der T-Welle (T_turn1↔T_turn2-Abstand und
 #              -Tiefe) statt nur der bisherigen Zweiteilung (Anstieg/Abfall
 #              um T_turn1). Bonus: da unser T_off-Suchfenster laut LUDB-
-#              Untersuchung (docs/ludb_projection_blindness_findings.md)
+#              Untersuchung (eigene Auswertung)
 #              vermutlich zu oft eine Struktur HINTER T_turn2 statt des
 #              echten T-Endes markiert, dient `QT_alt_ms` (Q_on→T_turn2)
 #              als T_off-unabhängige Alternative zu QT_ms/QTc_Bazett.
@@ -48,10 +48,8 @@
 #  `annotation/hierarchical.py` ein fixer Versatz R_peak−20ms, keine
 #  eigene Information.)
 #
-#  v5-Erweiterung (nach der N=1200-Auswertung von v3+v4, Abschnitte 10c/10d
-#  in ptbxl_classification_pilot.ipynb — siehe
-#  docs/ptbxl_classification_findings.md, Abschnitt 6f/6g für die
-#  Herleitung): reizt den "Engineering-Deckel" der bestehenden
+#  v5-Erweiterung (nach der N=1200-Auswertung von v3+v4, eigene
+#  Auswertung): reizt den "Engineering-Deckel" der bestehenden
 #  Punkt-/Skalar-Features weiter aus, bevor der volle Datensatz prozessiert
 #  wird.
 #    - **Achsen-Vorzeichen-Fix** (`_canonicalize_axis`): `QRS_axis_svd`/
@@ -73,12 +71,41 @@
 #      `ST_mag`/`ST_axis` als reine Skalare nicht abbilden. `ST_angle_
 #      QRSaxis_J60` ergänzt den vollen Winkel zur (jetzt kanonisierten)
 #      QRS-Achse.
-#    - **Transmuraler Repolarisationsgradient** (Nutzer-Idee):
+#    - **Transmuraler Repolarisationsgradient** (eigene Idee):
 #      `T_peak_end_ms` (klassischer Tpeak-Tend-Proxy, T_turn1→T_off) +
 #      `T_terminal_slope_3d` (Steigung des terminalen Abfalls) + bei
 #      vorhandenem T_turn2 aufgeteilt in `T_early_fall_slope_3d`/
 #      `T_late_fall_slope_3d` — nutzt die zwei T-Wellen-Wendepunkte, um die
 #      Repolarisations-RATE statt nur Zeitanteile zu erfassen.
+#
+#  v6-Erweiterung (2026-09-28, experimentell; AF-Risikomarker):
+#  P-Wellen-Biphasie / terminale Negativität, motiviert durch die klinische
+#  Literatur zum "advanced interatrial block" (Bayés-Syndrom): verlängerte
+#  P-Dauer (bereits `P_dur_ms` in p_wave.py) PLUS eine biphasische P-Welle
+#  mit terminal negativer Komponente (klassisch: P-wave terminal force in
+#  V1, Morris-Index = Tiefe × Dauer des terminalen negativen Anteils) ist
+#  einer der am besten reproduzierten EKG-Prädiktoren für NEU auftretendes
+#  Vorhofflimmern in Längsschnittkohorten. Anders als die bereits
+#  abgeschlossene AFIB-KONKOMITANZ-Klassifikation (dominiert von
+#  `RR_ms_std`/`RR_ms_masd` auf PTB-XL) zielt das auf einen PROSPEKTIVEN Marker — den PTB-XL allein (nur
+#  Querschnittslabels) nicht validieren kann, der hier aber schon als
+#  Feature bereitgestellt wird, für eine spätere Kohorte mit
+#  Verlaufsdaten.
+#    - `P_frag_count_{3d,lead}`: wie `QRS_frag_count_*`, Kerbenzahl über
+#      `count_local_extrema` auf der (basislinienreferenzierten) P-Welle.
+#    - `P_biphasic_{3d,lead}` / `P_term_depth_*` / `P_term_dur_ms_*` /
+#      `PTF_*`: eigene Erkennung (`_terminal_negative`) statt
+#      `count_local_extrema`, weil die klinische Definition gezielt den
+#      Verlauf POSITIV→NEGATIV sucht (nicht irgendeinen Wendepunkt) — die
+#      P-Achse wird dafür wie `QRS_axis_svd`/`T_axis_svd` kanonisiert
+#      (Richtung `P_peak - Baseline`), sonst wäre `P_term_depth_3d` durch
+#      die SVD-Vorzeichen-Mehrdeutigkeit nicht beat-übergreifend
+#      interpretierbar (siehe `_canonicalize_axis`).
+#    - Neuer, optionaler Parameter `df_p` (Default `None`, rückwärts-
+#      kompatibel zu allen bestehenden Aufrufen ohne P-Achse): liefert
+#      `P_axis_x/y/z` aus `compute_p_wave_features()`. Ohne `df_p` bleiben
+#      nur die `_3d`-Spalten NaN, die Pro-Lead-Spalten funktionieren auch
+#      ohne (brauchen nur `lead_arr`/`baseline_leads`, keine P-Achse).
 # ══════════════════════════════════════════════════════════════════════════
 
 from __future__ import annotations
@@ -86,6 +113,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
+from .baseline import baseline_d_window
 from ._shared import (
     safe, t2idx, loop_tortuosity, count_local_extrema, project_onto_axis,
     angle_between,
@@ -122,8 +150,7 @@ def _canonicalize_axis(axis: np.ndarray, point: np.ndarray, baseline: np.ndarray
     vermutlich auch in `QRS_axis_svd`/`T_axis_svd`, wie sie in
     `qrs_complex.py`/`t_wave.py` exportiert werden (z. B. `theta_QRS_T_svd`),
     dort aber bewusst NICHT angefasst, um bereits erhobene/verglichene
-    Ergebnisse nicht rückwirkend zu verändern -- siehe
-    docs/ptbxl_classification_findings.md für die Einordnung.
+    Ergebnisse nicht rückwirkend zu verändern.
     """
     if not (np.all(np.isfinite(axis)) and np.all(np.isfinite(point)) and np.all(np.isfinite(baseline))):
         return axis
@@ -133,12 +160,56 @@ def _canonicalize_axis(axis: np.ndarray, point: np.ndarray, baseline: np.ndarray
     return axis
 
 
+TERMINAL_NEG_REL_PROMINENCE = 0.15
+
+
+def _terminal_negative(sig: np.ndarray, t_sig: np.ndarray,
+                       rel_prominence: float = TERMINAL_NEG_REL_PROMINENCE) -> tuple[float, float]:
+    """Letzter Vorzeichenwechsel POSITIV→NEGATIV in `sig` (bereits
+    basislinienreferenziert) → (Tiefe, Dauer_ms) des daran anschließenden
+    terminalen negativen Abschnitts bis zum Ende von `sig`.
+
+    Bildet die klinische Definition der 'P-wave terminal force' (Morris-
+    Index, PTFV1) nach: erst positive, dann negative Auslenkung — die
+    terminale Negativität ist das beim interatrialen Block ausgewertete
+    Merkmal, nicht Negativität an beliebiger Stelle (dafür gibt es bereits
+    `count_local_extrema`/`*_frag_count_*`). Nimmt bei mehreren Kreuzungen
+    die LETZTE (die tatsächlich terminale).
+
+    `rel_prominence`: die terminale Tiefe muss mindestens diesen Anteil des
+    VORANGEHENDEN positiven Gipfels erreichen (skaleninvariant, keine
+    Rohsignal-Einheitenannahme -- analog zu `loop_asym`/`P_rho`, die auch
+    relative statt absolute Größen sind). Ohne diese Schwelle markiert ein
+    P-Loop, der am Ende nur knapp unter die Basislinie zurückschwingt (die
+    NORMALE Loop-Schließung, keine echte Biphasie), fast jeden Beat als
+    "biphasisch" — an unserer Beispielaufnahme 96/100 ohne Schwelle vs.
+    deutlich weniger mit ihr (siehe Analysebericht/Kernel-Sanity-Check).
+    Kein Vorzeichenwechsel ODER Tiefe unter der Schwelle → (NaN, NaN): kein
+    klinisch relevanter terminal-negativer Anteil.
+    """
+    sig = np.asarray(sig, dtype=float)
+    if len(sig) < 2 or not np.all(np.isfinite(sig)):
+        return np.nan, np.nan
+    pos_to_neg = np.flatnonzero((sig[:-1] >= 0) & (sig[1:] < 0))
+    if len(pos_to_neg) == 0:
+        return np.nan, np.nan
+    cross = int(pos_to_neg[-1]) + 1
+    pos_peak = float(sig[:cross].max())
+    depth = float(sig[cross:].min())
+    if pos_peak <= 0 or abs(depth) < rel_prominence * pos_peak:
+        return np.nan, np.nan
+    dur_ms = float((t_sig[-1] - t_sig[cross]) * 1000)
+    return depth, dur_ms
+
+
 def compute_cycle_features(df_analysis: pd.DataFrame,
                            df_annotations: pd.DataFrame,
                            df_r: pd.DataFrame,
                            df_qrs: pd.DataFrame,
                            df_t: pd.DataFrame,
-                           lead_cols: list[str] | None = None) -> pd.DataFrame:
+                           df_p: pd.DataFrame | None = None,
+                           lead_cols: list[str] | None = None,
+                           baseline: str = 'pq') -> pd.DataFrame:
     """
     Berechnet Zyklus-/Zwischen-Wellen-Features pro Beat: ST-Streckenlage
     relativ zur PQ-Basislinie (3D + pro Lead + rohe Richtung, v5), ST-
@@ -147,9 +218,11 @@ def compute_cycle_features(df_analysis: pd.DataFrame,
     RR-normierte Zyklusanteile (PR/QRS/ST), R-/S-Zacken-Zerlegung +
     R/S-Amplitudenverhältnis (v4), T-Wellen-Kerbe über T_turn1/T_turn2 (v4),
     transmuraler Repolarisationsgradient über Tpeak-Tend + terminale
-    T-Steigung(en) (v5). Kanonisiert seit v5 außerdem das Vorzeichen von
-    `QRS_axis_svd`/`T_axis_svd` vor jeder vorzeichenbehafteten Projektion
-    (siehe `_canonicalize_axis`).
+    T-Steigung(en) (v5), P-Wellen-Biphasie/terminale Negativität über
+    Kerbenzahl + eigene Positiv→Negativ-Erkennung, AF-Risikomarker-Analogon
+    zur P-wave terminal force/V1 (v6). Kanonisiert seit v5 außerdem das
+    Vorzeichen von `QRS_axis_svd`/`T_axis_svd`/`P_axis` (v6) vor jeder
+    vorzeichenbehafteten Projektion (siehe `_canonicalize_axis`).
 
     Parameters
     ----------
@@ -165,6 +238,15 @@ def compute_cycle_features(df_analysis: pd.DataFrame,
                                       (für `T_axis_svd_{x,y,z}` — die
                                       T-Wellen-Hauptachse, für die
                                       T-Kerben-Tiefe, v4).
+    df_p           : pd.DataFrame | None  –  Ausgabe von
+                                      `compute_p_wave_features()` (für
+                                      `P_axis_{x,y,z}` — die P-Wellen-
+                                      Hauptachse, für `P_frag_count_3d`/
+                                      `P_biphasic_3d`/`PTF_3d`, v6). Optional
+                                      und rückwärtskompatibel: ohne `df_p`
+                                      bleiben nur die `_3d`-P-Spalten NaN,
+                                      die Pro-Lead-P-Spalten brauchen keine
+                                      P-Achse und funktionieren auch ohne.
     lead_cols      : list[str] | None  –  Namen der Roh-Lead-Spalten in
                                       `df_analysis`, falls vorhanden (Default:
                                       `vcgsuite.config.LEAD_ORDER`; nur die
@@ -173,10 +255,18 @@ def compute_cycle_features(df_analysis: pd.DataFrame,
                                       Lead-Spalte, werden einfach nur die
                                       3D-Features berechnet).
 
+    baseline       : str  –  'pq' (Default, rückwärtskompatibel): Mittel über P_on…Q_on, samt P-Welle — im Atemdatensatz als
+                                      ungültig belegt (P-Welle im Fenster). 'D': Grundlinie D (`baseline.py`, flachstes
+                                      35-ms-Fenster nach dem T-Ende des Vorschlags), ohne Rückfall auf PQ; fehlt D
+                                      (erster Beat, kein Fenster), bleiben die grundlinienabhängigen Spalten NaN.
+                                      `PQ_baseline_std` ist dann die Streuung über das D-Fenster.
+
     Returns
     -------
     df_cycle : pd.DataFrame  –  eine Zeile pro Beat.
     """
+    if baseline not in ('pq', 'D'):
+        raise ValueError("baseline muss 'pq' oder 'D' sein")
     vcg = df_analysis[['X', 'Y', 'Z']].to_numpy()
     t_vcg = df_analysis['Time'].to_numpy()
 
@@ -192,13 +282,22 @@ def compute_cycle_features(df_analysis: pd.DataFrame,
         df_t[['beat_id', 'T_axis_svd_x', 'T_axis_svd_y', 'T_axis_svd_z']],
         on='beat_id', how='left',
     )
+    if df_p is not None:
+        df_merged = df_merged.merge(
+            df_p[['beat_id', 'P_axis_x', 'P_axis_y', 'P_axis_z']],
+            on='beat_id', how='left',
+        )
     df_merged = df_merged.sort_values('beat_id').reset_index(drop=True)
 
     records = []
+    prev_t_off = np.nan
 
     for _, row in df_merged.iterrows():
+        t_off_prev, prev_t_off = prev_t_off, safe(row, 't_T_off')
         bid = int(row['beat_id'])
         t_pon = safe(row, 't_P_on')
+        t_ppeak = safe(row, 't_P_peak')
+        t_poff = safe(row, 't_P_off')
         t_qon = safe(row, 't_Q_on')
         t_rturn = safe(row, 't_R_turn')
         t_son = safe(row, 't_S_on')
@@ -219,6 +318,10 @@ def compute_cycle_features(df_analysis: pd.DataFrame,
                             row.get('T_axis_svd_y', np.nan),
                             row.get('T_axis_svd_z', np.nan)], dtype=float)
         has_t_axis = np.all(np.isfinite(t_axis))
+        p_axis = np.array([row.get('P_axis_x', np.nan),
+                            row.get('P_axis_y', np.nan),
+                            row.get('P_axis_z', np.nan)], dtype=float)
+        has_p_axis = np.all(np.isfinite(p_axis))
 
         rec = {'beat_id': bid, 'RR_ms': rr}
 
@@ -226,8 +329,15 @@ def compute_cycle_features(df_analysis: pd.DataFrame,
         baseline_xyz = np.array([np.nan, np.nan, np.nan])
         baseline_leads = {lead: np.nan for lead in leads}
         pq_baseline_std = np.nan
-        if np.isfinite(t_pon) and np.isfinite(t_qon) and t_qon > t_pon:
-            i0, i1 = t2idx(t_pon, t_vcg), t2idx(t_qon, t_vcg)
+        base_win = None
+        if baseline == 'D':
+            w = baseline_d_window(df_analysis, t_qon, t_off_prev)
+            if w is not None:
+                base_win = (t2idx(w[0], t_vcg), t2idx(w[1], t_vcg))
+        elif np.isfinite(t_pon) and np.isfinite(t_qon) and t_qon > t_pon:
+            base_win = (t2idx(t_pon, t_vcg), t2idx(t_qon, t_vcg))
+        if base_win is not None:
+            i0, i1 = base_win
             if i1 - i0 >= 2:
                 seg_pq = vcg[i0:i1 + 1]
                 baseline_xyz = seg_pq.mean(axis=0)
@@ -237,9 +347,11 @@ def compute_cycle_features(df_analysis: pd.DataFrame,
         rec['PQ_baseline_std'] = pq_baseline_std
         has_baseline = bool(np.all(np.isfinite(baseline_xyz)))
 
-        # ── v5: Achsen-Vorzeichen kanonisieren (siehe _canonicalize_axis) ────
+        # ── v5/v6: Achsen-Vorzeichen kanonisieren (siehe _canonicalize_axis) ──
         if has_baseline and has_qrs_axis and np.isfinite(t_rturn):
             qrs_axis = _canonicalize_axis(qrs_axis, vcg[t2idx(t_rturn, t_vcg)], baseline_xyz)
+        if has_baseline and has_p_axis and np.isfinite(t_ppeak):
+            p_axis = _canonicalize_axis(p_axis, vcg[t2idx(t_ppeak, t_vcg)], baseline_xyz)
         if has_baseline and has_t_axis and np.isfinite(t_t1):
             t_axis = _canonicalize_axis(t_axis, vcg[t2idx(t_t1, t_vcg)], baseline_xyz)
 
@@ -251,8 +363,8 @@ def compute_cycle_features(df_analysis: pd.DataFrame,
         # (Betrag) und `ST_axis` (eine Skalar-Projektion) allein können die
         # RICHTUNG der ST-Verschiebung nicht eindeutig festlegen -- genau
         # diese Richtung unterscheidet klinisch z. B. anteriore von
-        # inferiorer Infarktlokalisation (siehe docs/ptbxl_classification_
-        # findings.md, Abschnitt 6f: Pro-Lead-Spalten halfen MI am meisten
+        # inferiorer Infarktlokalisation (eigene Auswertung:
+        # Pro-Lead-Spalten halfen MI am meisten
         # von allen Klassen -- das ist ein indirekter Beleg dafür, dass die
         # Richtungsinformation fehlte und offenbar nützlich ist).
         rec['ST_dx_J60'] = rec['ST_dy_J60'] = rec['ST_dz_J60'] = np.nan
@@ -447,7 +559,7 @@ def compute_cycle_features(df_analysis: pd.DataFrame,
         if np.isfinite(t_qon) and np.isfinite(t_t2):
             rec['QT_alt_ms'] = (t_t2 - t_qon) * 1000
 
-        # ── v5: transmuraler Repolarisationsgradient (Nutzer-Idee) ───────────
+        # ── v5: transmuraler Repolarisationsgradient (eigene Idee) ───────────
         # Klassischer Tpeak-Tend-Proxy (T_turn1 -> T_off, ein etablierter
         # Marker für die transmurale Dispersion der Repolarisation, TDR) +
         # die STEIGUNG des terminalen Abfalls -- direktere Kennzahl für die
@@ -493,6 +605,46 @@ def compute_cycle_features(df_analysis: pd.DataFrame,
                 rec['T_shape_rise_frac'] = (t_t1 - t_ton) / total
                 rec['T_shape_mid_frac'] = (t_t2 - t_t1) / total
                 rec['T_shape_fall_frac'] = (t_toff - t_t2) / total
+
+        # ── v6: P-Wellen-Biphasie / terminale Negativität (AF-Risikomarker,
+        # interatrialer Block) — Kerbenzahl analog QRS_frag_count_*, plus
+        # eigene Positiv→Negativ-Erkennung für die klinisch definierte
+        # terminale Negativität (Morris-Index/PTFV1), siehe Modul-Docstring.
+        rec['P_frag_count_3d'] = np.nan
+        rec['P_biphasic_3d'] = np.nan
+        rec['P_term_depth_3d'] = rec['P_term_dur_ms_3d'] = rec['PTF_3d'] = np.nan
+        for lead in leads:
+            rec[f'P_frag_count_{lead}'] = np.nan
+            rec[f'P_biphasic_{lead}'] = np.nan
+            rec[f'P_term_depth_{lead}'] = rec[f'P_term_dur_ms_{lead}'] = rec[f'PTF_{lead}'] = np.nan
+
+        if np.isfinite(t_pon) and np.isfinite(t_poff) and t_poff > t_pon:
+            i0, i1 = t2idx(t_pon, t_vcg), t2idx(t_poff, t_vcg)
+            if i1 - i0 >= 4:
+                t_seg = t_vcg[i0:i1 + 1]
+
+                if has_baseline and has_p_axis:
+                    proj_p = project_onto_axis(vcg[i0:i1 + 1] - baseline_xyz, p_axis)
+                    if np.all(np.isfinite(proj_p)):
+                        rec['P_frag_count_3d'] = float(count_local_extrema(proj_p))
+                        depth, dur_ms = _terminal_negative(proj_p, t_seg)
+                        rec['P_biphasic_3d'] = float(np.isfinite(depth))
+                        rec['P_term_depth_3d'] = depth
+                        rec['P_term_dur_ms_3d'] = dur_ms
+                        if np.isfinite(depth) and np.isfinite(dur_ms):
+                            rec['PTF_3d'] = depth * (dur_ms / 1000.0)
+
+                for lead in leads:
+                    sig = lead_arr[lead][i0:i1 + 1]
+                    rec[f'P_frag_count_{lead}'] = float(count_local_extrema(sig))
+                    if np.isfinite(baseline_leads.get(lead, np.nan)):
+                        sig_ref = sig - baseline_leads[lead]
+                        depth, dur_ms = _terminal_negative(sig_ref, t_seg)
+                        rec[f'P_biphasic_{lead}'] = float(np.isfinite(depth))
+                        rec[f'P_term_depth_{lead}'] = depth
+                        rec[f'P_term_dur_ms_{lead}'] = dur_ms
+                        if np.isfinite(depth) and np.isfinite(dur_ms):
+                            rec[f'PTF_{lead}'] = depth * (dur_ms / 1000.0)
 
         records.append(rec)
 

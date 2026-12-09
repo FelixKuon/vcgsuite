@@ -171,7 +171,7 @@ def compute_rsa_hf_power(df_rr_w, f_resp: float | None,
         return None
 
     t_b = df_rr_w["Time"].values
-    rr = df_rr_w["RR_interval"].values
+    rr = df_rr_w["RR_interval"].values * 1000.0   # RR_interval ist in s (prep.py) → ms
     t_u = np.arange(t_b[0], t_b[-1], 1.0 / fs_interp)
     rr_u = interp1d(t_b, rr, kind="cubic",
                     bounds_error=False, fill_value="extrapolate")(t_u)
@@ -186,7 +186,8 @@ def compute_rsa_hf_power(df_rr_w, f_resp: float | None,
     b, a = butter(4, [flo / nyq, fhi / nyq], btype="band")
     rr_bp = filtfilt(b, a, rr_u)
 
-    # RMS² = mittlere Leistung im Band → in ms² (rr_u ist bereits in ms)
+    # RMS² = mittlere Leistung im Band in ms². Bis 2026-10-07 fehlte die
+    # Umrechnung s → ms oben: Ergebnis war ln(s²) = ln(ms²) − 13.82.
     power_ms2 = np.mean(rr_bp ** 2)
 
     if power_ms2 <= 0:

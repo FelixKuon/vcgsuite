@@ -5,17 +5,21 @@
 #             3. FIR Tiefpass  (Hochfrequentes Rauschen)
 # ============================================================
 
+from __future__ import annotations
+
 import numpy as np
 from meegkit import dss
-from scipy.signal import firwin, filtfilt
+from scipy.signal import firwin, lfilter
 
 from ..config import FS
 
 # ── Filterparameter  (zentral anpassbar)
 FLINE        = 50.0   # Netzfrequenz in Hz
 NREMOVE_ZAP  = 1      # DSS-Komponenten für ZapLine
-HP_CUTOFF    = 1.5    # Hochpass-Grenzfrequenz in Hz
-HP_TAPS      = 201    # FIR-Taps Hochpass
+HP_CUTOFF    = 0.5    # Hochpass-Grenzfrequenz in Hz (bis vcgsuite 0.1: 1.5 Hz mit 201 Taps)
+HP_KERNEL_S  = 4.0    # Länge des Hochpass-Kerns in s -> Taps skalieren mit der Abtastrate (1001 Taps bei 250 Hz,
+                      # 2001 bei 500 Hz). Der frühere feste Wert 201 war bei 500 Hz ein Hochpass um ~5 Hz.
+HP_TAPS      = None   # None = aus HP_KERNEL_S und fs; eine Zahl überschreibt (Legacy: hp_cutoff=1.5, hp_taps=201)
 LP_CUTOFF    = 37.5   # Tiefpass-Grenzfrequenz in Hz
 LP_TAPS      = 21     # FIR-Taps Tiefpass
 
@@ -50,8 +54,26 @@ def zapline(signals: list, fs: int = FS,
     return [clean[:, i] for i in range(clean.shape[1])]
 
 
+def hp_taps_for(fs: float, kernel_s: float = HP_KERNEL_S) -> int:
+    """Ungerade Tap-Zahl für einen Hochpass-Kern von `kernel_s` Sekunden bei Abtastrate `fs`."""
+    n = int(round(kernel_s * fs))
+    return n + 1 if n % 2 == 0 else n
+
+
+def _fir_filtfilt(b: np.ndarray, x: np.ndarray, padlen: int) -> np.ndarray:
+    """Zero-phase-FIR (a = [1]); rechnerisch identisch zu `scipy.signal.filtfilt(b, [1], x, padlen=padlen)` (ungerade Fortsetzung,
+    stationärer Anfangszustand), aber ohne das lineare Gleichungssystem in `lfilter_zi` (Ordnung = Taps - 1, bei 2001 Taps ~0.3 s je Aufruf).
+    Für FIR ist der stationäre Zustand die Tail-Summe der Koeffizienten."""
+    b = np.asarray(b, float)
+    zi = np.cumsum(b[::-1])[::-1][1:]
+    ext = np.concatenate([2 * x[0] - x[padlen:0:-1], x, 2 * x[-1] - x[-2:-padlen - 2:-1]])
+    y, _ = lfilter(b, [1.0], ext, zi=zi * ext[0])
+    y, _ = lfilter(b, [1.0], y[::-1], zi=zi * y[-1])
+    return y[::-1][padlen:-padlen]
+
+
 def fir_bandpass(signals: list, fs: int = FS,
-                 hp_cutoff: float = HP_CUTOFF, hp_taps: int = HP_TAPS,
+                 hp_cutoff: float = HP_CUTOFF, hp_taps: int | None = HP_TAPS,
                  lp_cutoff: float = LP_CUTOFF, lp_taps: int = LP_TAPS) -> list:
     """
     Zweistufiger FIR-Filter: Hochpass → Tiefpass (zero-phase via filtfilt).
@@ -60,20 +82,43 @@ def fir_bandpass(signals: list, fs: int = FS,
     -------
     list of np.ndarray, gleiche Reihenfolge wie Eingabe.
     """
+    if hp_taps is None:
+        hp_taps = hp_taps_for(fs)
     fir_hp = firwin(hp_taps, hp_cutoff, pass_zero=False, fs=fs)
     fir_lp = firwin(lp_taps, lp_cutoff, pass_zero=True,  fs=fs)
     out = []
     for s in signals:
-        s_hp   = filtfilt(fir_hp, [1], s)
-        s_filt = filtfilt(fir_lp, [1], s_hp)
+        # padlen: bei kurzen Aufnahmen (10 s bei 500 Hz) ist der Standardwert 3*Taps länger als das Signal
+        s_hp   = _fir_filtfilt(fir_hp, s, min(3 * hp_taps, len(s) - 1))
+        s_filt = _fir_filtfilt(fir_lp, s_hp, min(3 * len(fir_lp), len(s_hp) - 1))
         out.append(s_filt)
     print(f"FIR: HP {hp_cutoff} Hz ({hp_taps} Taps)  →  LP {lp_cutoff} Hz ({lp_taps} Taps)")
     return out
 
 
+# Filter für die ANNOTATION (Wellengrenzen). LUDB-Neuvalidierung (2026-10-12):
+# 0.5 Hz ist für T_on nicht nichtunterlegen (Untergrenze ΔF1 −3.3 pp), daher läuft die Annotation weiter auf dem
+# Legacy-Hochpass, die Geometrie (Winkel, Flächen, Grundlinie) auf dem 0.5-Hz-Signal (Standard von `filter_pipeline`).
+ANNOTATION_HP = dict(hp_cutoff=1.5, hp_taps=201)
+
+
+def filter_pipeline_dual(signals: list, fs: int = FS, use_zapline: bool = True,
+                         fline: float = FLINE, nremove_zap: int = NREMOVE_ZAP,
+                         lp_cutoff: float = LP_CUTOFF, lp_taps: int = LP_TAPS):
+    """ZapLine einmal, danach zwei Hochpässe: (Signale für die Annotation, Signale für die Geometrie).
+
+    Annotation: `ANNOTATION_HP` (1.5 Hz, 201 Taps). Geometrie: Standard (0.5 Hz, fs-skalierte Taps).
+    """
+    if use_zapline:
+        signals = zapline(signals, fs=fs, fline=fline, nremove=nremove_zap)
+    ann = fir_bandpass(signals, fs=fs, lp_cutoff=lp_cutoff, lp_taps=lp_taps, **ANNOTATION_HP)
+    geo = fir_bandpass(signals, fs=fs, lp_cutoff=lp_cutoff, lp_taps=lp_taps)
+    return ann, geo
+
+
 def filter_pipeline(signals: list, fs: int = FS,
                     fline: float = FLINE, nremove_zap: int = NREMOVE_ZAP,
-                    hp_cutoff: float = HP_CUTOFF, hp_taps: int = HP_TAPS,
+                    hp_cutoff: float = HP_CUTOFF, hp_taps: int | None = HP_TAPS,
                     lp_cutoff: float = LP_CUTOFF, lp_taps: int = LP_TAPS,
                     use_zapline: bool = True) -> list:
     """

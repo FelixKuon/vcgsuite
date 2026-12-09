@@ -52,14 +52,15 @@ print(resp.rpm, resp.used, resp.agree, resp.hr_ok)   # siehe docs/atemfrequenz.m
 | Modul | Inhalt |
 |---|---|
 | `vcgsuite.io` | Laden von EASI- und 12-Kanal-Rohdaten (`load_easi`, `load_ecg12`) |
-| `vcgsuite.preprocessing` | ZapLine (Netzfrequenz) + FIR-Filterpipeline |
+| `vcgsuite.preprocessing` | ZapLine (Netzfrequenz) + FIR-Filterpipeline; Zwei-Signal-Filter (`filter_pipeline_dual`: Annotation 1.5 Hz, Geometrie 0.5 Hz) |
 | `vcgsuite.transform` | EASI→Frank-XYZ und 12-Kanal→Frank-XYZ (IDT/KORS/QLSV/PLSV) |
 | `vcgsuite.pipeline` | Ende-zu-Ende-Orchestrator (`load_and_process`) |
 | `vcgsuite.kinematics` | Frenet-Serret-Kinematik (Geschwindigkeit, Krümmung, Torsion) |
 | `vcgsuite.detection` | R-Peak- und R-Turn-Detektion |
-| `vcgsuite.annotation` | Hierarchische Beat-Landmark-Annotation |
+| `vcgsuite.annotation` | Hierarchische Beat-Landmark-Annotation; optional globale, rotationsinvariante Wellengrenzen Q3/T3/M3 (`add_global_boundaries`) |
 | `vcgsuite.beats` | Beat-zu-Beat-Rotation, komplexe Amplitude, VLS |
-| `vcgsuite.features.loop` | P-/QRS-/T-Loop-Geometrie-Features + Merge |
+| `vcgsuite.features.loop` | P-/QRS-/T-Loop-Geometrie-Features + Merge; Grundlinie D (`baseline_d`, `geometry_frame`); zeitaufgelöste VCG-Merkmale `VM_*` (`compute_vcg_morph_features`) und `VD_*` (`compute_vcg_dir_features`) |
+| `vcgsuite.evaluation` | Auswertung von Wellengrenzen gegen Mehrableitungs-Referenzen (je Ableitung, nächste Ableitung, globale Grenze, Trivial-Detektor) |
 | `vcgsuite.hrv` | RR-Aufbereitung, HRV-Kennwerte, EDR-Extraktion; Atemfrequenz mit Suchbereich nach Herzfrequenz und Kombination der EDR-Signale (`estimate_resp_rate`) |
 | `vcgsuite.viz` | Plotly-Visualisierungen (getrennt von der Berechnungslogik) |
 
@@ -73,9 +74,6 @@ In `examples/notebooks/`:
    Multi-Beat-Overlay, HRV — in wenigen Zellen.
 1. [`01_load_filter_annotate_visualize.ipynb`](examples/notebooks/01_load_filter_annotate_visualize.ipynb) — ausführlicher, gegen eine eigene Aufnahme (`sample_data/`, lokal, nicht versioniert): Laden, Filtern, VCG-Transformation, Kinematik, R-Peak-Erkennung, Beat-Annotation, 2D-/3D-Visualisierung
 2. [`02_feature_extraction.ipynb`](examples/notebooks/02_feature_extraction.ipynb) — P-/QRS-/T-Loop-Features, HRV-Kennwerte, EDR
-
-Ein drittes Notebook zur Aktivierungskarten-Berechnung (Herzmesh + Body-Surface-Potential)
-folgt in einer späteren Version, zusammen mit dem entsprechenden `vcgsuite.activation`-Modul.
 
 Zum Ausführen: `pip install -e ".[viz,notebooks]"`, dann
 `jupyter lab examples/notebooks/`. Pfad zur Beispieldatei ggf. in der
@@ -111,7 +109,9 @@ Zum Ausführen: `pip install -e ".[viz,notebooks,validation]"` — die
 
 - [`docs/vcg_analysis_pipeline.md`](docs/vcg_analysis_pipeline.md) — Laden, Filtern, VCG-Transformation
 - [`docs/vcg_beat_annotation.md`](docs/vcg_beat_annotation.md) — Frenet-Serret-Beat-Annotation, Fenstergrenzen
+- [`docs/global_delineation.md`](docs/global_delineation.md) — globale Wellengrenzen Q3/T3/M3: Prinzip und Validierung
 - [`docs/atemfrequenz.md`](docs/atemfrequenz.md) — Atemfrequenz: Suchbereich nach Herzfrequenz, Kombination (CCA), Bestätigung, Prüfung — mit Begründung und Belegen
+- [`CHANGELOG.md`](CHANGELOG.md) — Änderungen je Version
 
 ## Herkunft & bekannte Einschränkungen
 
@@ -127,14 +127,32 @@ die tatsächlich verwendeten `HIERARCHICAL_WINDOWS` ersetzt.
 
 Bekannte, bewusst nicht aufgelöste Einschränkungen:
 
-- `theta_P_QRS` (P-Loop) und `theta_QRS_P` (QRS-Loop) werden über zwei
-  unabhängige SVD-Berechnungen bestimmt und können leicht divergieren
-  (siehe `TODO`-Kommentare in `features/loop/p_wave.py`/`qrs_complex.py`).
-- Der vektorisierte Fast-Path für die lokale Std-Abweichung in
-  `kinematics.frenet_serret._local_stat` weicht bei **konstanten** Signalen
-  durch Gleitkomma-Auslöschung (Präfixsummen-Formel) leicht vom exakten
-  Referenzwert 0.0 ab — für reale (nicht-konstante) Signale unauffällig,
-  als `xfail` in `tests/test_kinematics.py` dokumentiert, noch ungefixt.
+- `theta_P_QRS` (P-Loop) und `theta_QRS_P` (QRS-Loop) sind in der Praxis
+  bit-identisch, beruhen aber auf SVD-Hauptachsen mit **beliebigem Vorzeichen**
+  und springen deshalb je Beat zwischen θ und 180°−θ; ebenso `theta_QRS_T_svd`.
+  Für den QRS-T-Winkel gibt es die vorzeichen-kanonisierte Spalte
+  `theta_QRS_T_svd_rcanon` (QRS-Achse auf den R-Peak-Vektor ausgerichtet).
+- Die P-Wellen-Grenzen der hierarchischen Annotation liegen systematisch zu spät
+  (P_peak-Suchfenster R−145…R−95 ms; auf LUDB P_on im Median ~50 ms zu spät,
+  PR-Segment ~0 ms). P-Merkmale und Grundlinien, die von P_on abhängen, mit
+  Vorsicht verwenden.
+- **Seit 0.2.0 zwei Signale:** die Annotation läuft weiter auf dem früheren
+  Hochpass (1.5 Hz, 201 Taps; `ANNOTATION_HP`), weil der T-Beginn bei 0.5 Hz auf
+  LUDB nicht nichtunterlegen war; Winkel, Flächen und Grundlinien laufen auf
+  0.5 Hz mit an die Abtastrate angepasster Kernlänge (4 s). `load_and_process`
+  liefert dafür `X/Y/Z` (Annotation) und `Xg/Yg/Zg` (Geometrie);
+  `geometry_frame` tauscht die Geometriesignale ein. Wer die Zahlen von 0.1.x
+  reproduzieren will, setzt `hp_cutoff=1.5, hp_taps=201`.
+- Das T-Ende der hierarchischen Annotation (`t_T_off`) liegt auf LUDB im Mittel
+  ~100 ms zu spät; für QT und T-Ende die globale Grenze T3
+  (`add_global_boundaries`) verwenden. Für den QRS-T-Winkel ist `theta_QT_D`
+  (Grundlinie D) die validierte Größe; `theta_QT_deg` und `theta_QT_tp` sind
+  verzerrt bzw. überholt (Grundlinie in der P-Welle).
+- `VM_*`/`VD_*` (Präfixe der zeitaufgelösten VCG-Merkmale) hängen an der
+  Grundlinie D; ohne gültiges Fenster (z. B. bei hoher Herzfrequenz) bleiben
+  die Spalten NaN.
+- `compute_rsa_hf_power` lieferte bis Version 0.1.0 ln(s²) statt ln(ms²)
+  (Offset −13.82); behoben.
 
 ## Tests
 
