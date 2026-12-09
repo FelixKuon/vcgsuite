@@ -18,11 +18,18 @@ ein installierbares, testbares Python-Paket.
 ## Installation
 
 ```bash
-pip install -e ".[viz,dev]"
+pip install -e ".[zapline,viz,dev]"
 ```
 
+- `zapline` — meegkit für die Netzfrequenz-Entfernung (ZapLine), die `load_and_process`, `filter_pipeline` und
+  `filter_pipeline_dual` standardmäßig ausführen (`use_zapline=True`). Ohne dieses Extra dort `use_zapline=False`
+  setzen; alles andere (FIR-Filter, VCG-Transformation, Annotation, Merkmale, HRV) braucht meegkit nicht. Seit 0.3.0
+  optional, weil meegkit scikit-learn, pyriemann, statsmodels und matplotlib nachlädt.
 - `viz` — Plotly für die Visualisierungsmodule (`vcgsuite.viz`)
 - `dev` — pytest für die Test-Suite
+
+Läuft mit Python 3.10 bis 3.13, numpy 1.26 bis 2.x, pandas 2.2 bis 3.x und scipy ab 1.13, unter Windows, macOS und
+Linux (CI-Matrix in `.github/workflows/tests.yml`). `import vcgsuite` lädt weder meegkit noch matplotlib oder plotly.
 
 ## Schnellstart
 
@@ -70,7 +77,7 @@ In `examples/notebooks/`:
 1. [`01_load_filter_annotate_visualize.ipynb`](examples/notebooks/01_load_filter_annotate_visualize.ipynb) — ausführlicher, gegen eine eigene Aufnahme (`sample_data/`, lokal, nicht versioniert): Laden, Filtern, VCG-Transformation, Kinematik, R-Peak-Erkennung, Beat-Annotation, 2D-/3D-Visualisierung
 2. [`02_feature_extraction.ipynb`](examples/notebooks/02_feature_extraction.ipynb) — P-/QRS-/T-Loop-Features, HRV-Kennwerte, EDR
 
-Zum Ausführen: `pip install -e ".[viz,notebooks]"`, dann
+Zum Ausführen: `pip install -e ".[zapline,viz,notebooks]"`, dann
 `jupyter lab examples/notebooks/`. Pfad zur Beispieldatei ggf. in der
 jeweils ersten Code-Zelle anpassen.
 
@@ -93,7 +100,7 @@ Algorithmus (gepoolte Konsens-GT-Bewertung, Lead-Spread-vs-Detektionsfehler-
 Korrelation) — eine offene, noch nicht abschließend geklärte Hypothese, hier
 als Zwischenstand dokumentiert.
 
-Zum Ausführen: `pip install -e ".[viz,notebooks,validation]"` — die
+Zum Ausführen: `pip install -e ".[zapline,viz,notebooks,validation]"` — die
 `validation`-Gruppe installiert `wfdb` (PhysioNet-Rohdaten), `scikit-learn`/
 `joblib` (RF-Hybrid-Teil). Erwartet die LUDB-Rohdaten lokal unter
 `<Projektordner>/lobachevsky-university-electrocardiography-database-1.0.1/`
@@ -151,9 +158,15 @@ Bekannte, bewusst nicht aufgelöste Einschränkungen:
 ## Tests
 
 ```bash
-pip install -e ".[dev]"
+pip install -e ".[dev,zapline]"
 pytest
 ```
+
+`tests/test_regression.py` vergleicht die Zahlen der ganzen Kette (Filter, Kinematik, R-Zacken, Annotation,
+globale Grenzen, Loop-, Zyklus- und VCG-Merkmale, HRV, EDR) mit gespeicherten Referenzwerten
+(`tests/data/regression_reference.json`, erzeugt mit 0.2.0) auf LUDB-Record 157 aus `examples/data` und einem
+synthetischen EASI-Signal; er läuft daher auch in CI. Eine gewollte Änderung der Zahlen schreibt die Referenz mit
+`python tests/test_regression.py --write` neu und wird im CHANGELOG begründet.
 
 Ein Teil der Tests ist ein echter End-to-End-Durchlauf (Laden → Filtern →
 VCG-Transformation → Kinematik → R-Peak-Erkennung → Annotation → Loop-Features

@@ -30,7 +30,7 @@ from .features import merge_loop_features
 from .hrv import compute_hrv_full, build_rr_dataframe
 from .pipeline import load_and_process
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 
 __all__ = [
     "__version__",

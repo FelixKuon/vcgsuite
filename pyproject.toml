@@ -4,35 +4,42 @@ build-backend = "hatchling.build"
 
 [project]
 name = "vcgsuite"
-version = "0.2.0"
+version = "0.3.0"
 description = "Python-Bibliothek zur EKG/VCG-Signalverarbeitung: 12-Kanal- und EASI-EKG zu Vektorkardiogramm, R-Zacken-Erkennung, ECG-derived respiration, Frenet-Serret-basierte Beat-Annotation, Loop-Feature-Extraktion und HRV-Analyse."
 readme = "README.md"
 license = { text = "MIT" }
 authors = [
     { name = "Felix Kuon" },
 ]
-requires-python = ">=3.9"
+requires-python = ">=3.10"
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Intended Audience :: Science/Research",
     "License :: OSI Approved :: MIT License",
     "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
     "Topic :: Scientific/Engineering :: Medical Science Apps.",
 ]
 dependencies = [
-    # Enger gefasste Ranges als üblich: meegkit zieht transitiv pyriemann ->
-    # scikit-learn/statsmodels/matplotlib nach, was pip's Resolver bei offenen
-    # ">="-Ranges auf numpy/scipy in ein sehr langes Backtracking treibt
-    # (dutzende numpy/scipy-Kandidaten werden durchprobiert). Enge Ranges
-    # reduzieren den Suchraum drastisch.
-    "numpy>=1.24,<2.1",
-    "pandas>=2.0,<3",
-    "scipy>=1.10,<1.14",
-    "meegkit>=0.1.6,<0.2",
-    "PyWavelets>=1.4,<2",
+    # Ohne Obergrenzen (seit 0.3.0): getestet mit numpy 1.26 bis 2.x, pandas 2.x und 3.x, scipy 1.13 bis aktuell
+    # (CI: .github/workflows/tests.yml). Die engen Grenzen bis 0.2.0 sollten pip-Backtracking durch meegkit
+    # vermeiden; meegkit ist jetzt optional (Extra `zapline`).
+    "numpy>=1.24",
+    "pandas>=2.0",
+    "scipy>=1.10",
+    "PyWavelets>=1.4",
 ]
 
 [project.optional-dependencies]
+zapline = [
+    # ZapLine (Netzfrequenz-Entfernung über DSS, `vcgsuite.preprocessing.filter.zapline`). Läuft standardmäßig in
+    # `load_and_process`, `filter_pipeline` und `filter_pipeline_dual` (use_zapline=True); ohne meegkit dort
+    # use_zapline=False setzen. meegkit lädt scikit-learn, pyriemann, statsmodels und matplotlib nach.
+    "meegkit>=0.1.6",
+]
 viz = [
     "plotly>=5.15",
 ]
@@ -59,7 +66,7 @@ validation = [
     "joblib>=1.3",
 ]
 all = [
-    "vcgsuite[viz,dev,notebooks,validation]",
+    "vcgsuite[zapline,viz,dev,notebooks,validation]",
 ]
 
 [project.urls]
