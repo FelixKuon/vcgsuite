@@ -7,11 +7,16 @@
 
 from __future__ import annotations
 
+import logging
+
 import numpy as np
-from meegkit import dss
 from scipy.signal import firwin, lfilter
 
 from ..config import FS
+
+# Meldungen über `logging` statt `print` (seit 0.3.0): kein Text auf stdout, sichtbar mit
+# `logging.basicConfig(level=logging.INFO)`.
+_log = logging.getLogger(__name__)
 
 # ── Filterparameter  (zentral anpassbar)
 FLINE        = 50.0   # Netzfrequenz in Hz
@@ -38,7 +43,17 @@ def zapline(signals: list, fs: int = FS,
     Returns
     -------
     list of np.ndarray, gleiche Reihenfolge wie Eingabe.
+
+    Braucht `meegkit` (optional seit 0.3.0: ``pip install "vcgsuite[zapline]"``). Es wird erst hier importiert, weil es
+    beim Import scikit-learn, pyriemann und matplotlib.pyplot nachlädt (mehrere Sekunden).
     """
+    try:
+        from meegkit import dss
+    except ImportError as e:
+        raise ImportError(
+            "ZapLine braucht das Paket meegkit: pip install \"vcgsuite[zapline]\". "
+            "Ohne ZapLine rechnen: use_zapline=False (filter_pipeline, filter_pipeline_dual, load_and_process)."
+        ) from e
     raw = np.column_stack(signals)
     clean, _ = dss.dss_line(
         raw,
@@ -50,7 +65,7 @@ def zapline(signals: list, fs: int = FS,
         show=False,
     )
     n_harm = fs / 2 // fline
-    print(f"ZapLine: {fline} Hz, bis {n_harm:.0f}. Harmonische, nremove={nremove}")
+    _log.info("ZapLine: %s Hz, bis %.0f. Harmonische, nremove=%s", fline, n_harm, nremove)
     return [clean[:, i] for i in range(clean.shape[1])]
 
 
@@ -92,7 +107,7 @@ def fir_bandpass(signals: list, fs: int = FS,
         s_hp   = _fir_filtfilt(fir_hp, s, min(3 * hp_taps, len(s) - 1))
         s_filt = _fir_filtfilt(fir_lp, s_hp, min(3 * len(fir_lp), len(s_hp) - 1))
         out.append(s_filt)
-    print(f"FIR: HP {hp_cutoff} Hz ({hp_taps} Taps)  →  LP {lp_cutoff} Hz ({lp_taps} Taps)")
+    _log.info("FIR: HP %s Hz (%s Taps) -> LP %s Hz (%s Taps)", hp_cutoff, hp_taps, lp_cutoff, lp_taps)
     return out
 
 

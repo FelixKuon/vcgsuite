@@ -4,9 +4,12 @@ Rein synthetisch, benötigt keine echten Aufnahmedaten und läuft daher
 immer (auch in CI).
 """
 
+import logging
+import sys
 from unittest.mock import patch
 
 import numpy as np
+import pytest
 
 from vcgsuite.preprocessing.filter import filter_pipeline
 
@@ -52,6 +55,7 @@ def _identity_zapline(signals, fs=None, fline=None, nremove=None):
 
 
 def test_filter_pipeline_output_shape_matches_input_with_and_without_zapline():
+    pytest.importorskip("meegkit")
     signals, fs = _make_signals()
 
     out_with = filter_pipeline(signals, fs=fs, use_zapline=True)
@@ -109,3 +113,40 @@ def test_fir_filtfilt_matches_scipy_filtfilt():
         b = firwin(taps, fc, pass_zero=kind, fs=500.0)
         pl = min(3 * taps, len(x) - 1)
         assert np.allclose(_fir_filtfilt(b, x, pl), filtfilt(b, [1], x, padlen=pl), atol=1e-9, rtol=0)
+
+
+def test_fir_bandpass_logs_instead_of_printing(capsys, caplog):
+    # Seit 0.3.0: kein Text auf stdout (Windows-Konsolen mit cp1252 scheiterten an "→"), Meldung über logging.
+    from vcgsuite.preprocessing.filter import fir_bandpass
+    signals, fs = _make_signals(fs=130.0)
+    with caplog.at_level(logging.INFO, logger="vcgsuite"):
+        fir_bandpass(signals, fs=fs, hp_cutoff=1.5, hp_taps=201, lp_cutoff=37.5, lp_taps=21)
+    assert capsys.readouterr().out == ""
+    assert any("FIR: HP 1.5 Hz (201 Taps)" in r.getMessage() for r in caplog.records)
+
+
+def test_zapline_without_meegkit_raises_helpful_importerror():
+    from vcgsuite.preprocessing.filter import zapline
+    signals, fs = _make_signals()
+    with patch.dict(sys.modules, {"meegkit": None}):       # simuliert: meegkit nicht installiert
+        with pytest.raises(ImportError, match=r"vcgsuite\[zapline\].*use_zapline=False"):
+            zapline(signals, fs=int(fs))
+
+
+def test_filter_pipeline_without_zapline_needs_no_meegkit():
+    from vcgsuite.preprocessing.filter import filter_pipeline_dual
+    signals, fs = _make_signals()
+    with patch.dict(sys.modules, {"meegkit": None}):
+        out = filter_pipeline(signals, fs=fs, use_zapline=False)
+        ann, geo = filter_pipeline_dual(signals, fs=fs, use_zapline=False)
+    assert len(out) == len(ann) == len(geo) == len(signals)
+
+
+def test_zapline_removes_mains_hum():
+    pytest.importorskip("meegkit")
+    from vcgsuite.preprocessing.filter import zapline
+    signals, fs = _make_signals()
+    out = zapline(signals, fs=int(fs))
+    hum = np.sin(2 * np.pi * 50.0 * np.arange(len(signals[0])) / fs)
+    for s_in, s_out in zip(signals, out):
+        assert abs(np.dot(s_out, hum)) < 0.1 * abs(np.dot(s_in, hum))
