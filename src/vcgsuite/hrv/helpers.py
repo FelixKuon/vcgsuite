@@ -17,6 +17,8 @@ import numpy as np
 from scipy.interpolate import interp1d
 from scipy.signal import welch, butter, filtfilt
 
+from .._compat import trapezoid
+
 
 # ── Norm-Parameter (Kubios-orientiert) ───────────────────────────────────
 PNS_REF = {'mean_rr': 1.0,  'rmssd': 0.035, 'sd1_pct': 25}
@@ -74,7 +76,7 @@ def compute_psd_welch(rr_times: np.ndarray, rr_intervals: np.ndarray,
 def band_power(freqs: np.ndarray, psd: np.ndarray, fmin: float, fmax: float) -> float:
     """Bandleistung via Trapezregel."""
     m = (freqs >= fmin) & (freqs <= fmax)
-    return np.trapz(psd[m], freqs[m]) if m.sum() >= 2 else 0.0
+    return trapezoid(psd[m], freqs[m]) if m.sum() >= 2 else 0.0
 
 
 def compute_hrv_full(rr) -> dict:

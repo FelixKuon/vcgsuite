@@ -33,6 +33,7 @@ import numpy as np
 import pandas as pd
 
 from .baseline import baseline_d
+from ..._compat import trapezoid
 from ._shared import (
     safe, t2idx, loop_area_3d, loop_svd, loop_dipol_norm,
     loop_asym, loop_roundness_fwhm, angle_between, resolve_fs,
@@ -95,9 +96,9 @@ def _compute_t_wave_params(row, df_sig: pd.DataFrame, prev_t_off: float = np.nan
     e_T_hat = None
     if len(t_df) >= 3:
         tv = t_df['Time'].to_numpy()
-        e_T = np.array([np.trapz(t_df['X'], tv),
-                        np.trapz(t_df['Y'], tv),
-                        np.trapz(t_df['Z'], tv)])
+        e_T = np.array([trapezoid(t_df['X'], tv),
+                        trapezoid(t_df['Y'], tv),
+                        trapezoid(t_df['Z'], tv)])
         norm_T = np.linalg.norm(e_T)
         e_T_hat = e_T / (norm_T + 1e-12)
         rec.update({'T_axis_x': float(e_T_hat[0]),
@@ -112,9 +113,9 @@ def _compute_t_wave_params(row, df_sig: pd.DataFrame, prev_t_off: float = np.nan
     e_QRS_hat = None
     if qrs_df is not None and len(qrs_df) >= 3:
         tq = qrs_df['Time'].to_numpy()
-        e_QRS = np.array([np.trapz(qrs_df['X'], tq),
-                          np.trapz(qrs_df['Y'], tq),
-                          np.trapz(qrs_df['Z'], tq)])
+        e_QRS = np.array([trapezoid(qrs_df['X'], tq),
+                          trapezoid(qrs_df['Y'], tq),
+                          trapezoid(qrs_df['Z'], tq)])
         norm_Q = np.linalg.norm(e_QRS)
         e_QRS_hat = e_QRS / (norm_Q + 1e-12)
         rec.update({'QRS_axis_x': float(e_QRS_hat[0]),
@@ -135,8 +136,8 @@ def _compute_t_wave_params(row, df_sig: pd.DataFrame, prev_t_off: float = np.nan
     rec['theta_QT_D_kind'] = np.nan
     base_d, kind_d = baseline_d(df_sig, t_qon, prev_t_off)
     if base_d is not None and qrs_df is not None and len(qrs_df) >= 3 and len(t_df) >= 3:
-        e_Qd = np.array([np.trapz(qrs_df[c] - b, tq) for c, b in zip('XYZ', base_d)])
-        e_Td = np.array([np.trapz(t_df[c] - b, tv) for c, b in zip('XYZ', base_d)])
+        e_Qd = np.array([trapezoid(qrs_df[c] - b, tq) for c, b in zip('XYZ', base_d)])
+        e_Td = np.array([trapezoid(t_df[c] - b, tv) for c, b in zip('XYZ', base_d)])
         nqd, ntd = np.linalg.norm(e_Qd), np.linalg.norm(e_Td)
         if nqd > 0 and ntd > 0:
             rec['theta_QT_D'] = float(np.degrees(np.arccos(np.clip(np.dot(e_Qd, e_Td) / (nqd * ntd), -1.0, 1.0))))
@@ -148,8 +149,8 @@ def _compute_t_wave_params(row, df_sig: pd.DataFrame, prev_t_off: float = np.nan
     rec['theta_QT_tp'] = np.nan
     base = _tp_baseline(df_sig, g('P_on'), prev_t_off)
     if base is not None and qrs_df is not None and len(qrs_df) >= 3 and len(t_df) >= 3:
-        e_Q = np.array([np.trapz(qrs_df[c] - b, tq) for c, b in zip('XYZ', base)])
-        e_Tb = np.array([np.trapz(t_df[c] - b, tv) for c, b in zip('XYZ', base)])
+        e_Q = np.array([trapezoid(qrs_df[c] - b, tq) for c, b in zip('XYZ', base)])
+        e_Tb = np.array([trapezoid(t_df[c] - b, tv) for c, b in zip('XYZ', base)])
         nq, nt = np.linalg.norm(e_Q), np.linalg.norm(e_Tb)
         if nq > 0 and nt > 0:
             rec['theta_QT_tp'] = float(np.degrees(np.arccos(np.clip(np.dot(e_Q, e_Tb) / (nq * nt), -1.0, 1.0))))

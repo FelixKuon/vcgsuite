@@ -11,6 +11,56 @@
   LapSim-Aufnahme) und verworfene Alternativen: `docs/atemfrequenz.md`.
 - Bestehende Funktionen (`EDR_CONFIG`, `extract_edr_signal`, `compute_rsa_coherence`) unverändert.
 
+## 0.3.0 (2026-12-10)
+
+Verträglichkeit: neuere numpy-/pandas-/scipy-Versionen, Python 3.13 und 3.14, leichter Import. **Keine Änderung an Zahlen.**
+
+**Geändert (Installation)**
+- Abhängigkeiten ohne Obergrenzen: `numpy>=1.24`, `pandas>=2.0`, `scipy>=1.10`, `PyWavelets>=1.4` (bisher
+  `numpy<2.1`, `pandas<3`, `scipy<1.14`, `PyWavelets<2`). Damit gehen numpy 2.x, pandas 3 und Python 3.13 (für 3.13
+  gibt es kein fertiges numpy < 2.1).
+- **meegkit ist optional:** neues Extra `zapline` (`pip install "vcgsuite[zapline]"`, auch in `all`). ZapLine bleibt
+  Standard in `load_and_process`, `filter_pipeline` und `filter_pipeline_dual` (`use_zapline=True`); ohne meegkit
+  bricht `zapline()` mit einem Hinweis auf das Extra bzw. `use_zapline=False` ab. Alles andere braucht meegkit nicht.
+- `requires-python >= 3.10` (bisher 3.9; numpy ≥ 2.1, scipy ≥ 1.14 und pandas 3 gibt es für 3.9 nicht, 3.9 ist seit
+  Oktober 2025 ohne Sicherheitsupdates). pip wählt auf 3.9 weiter 0.2.0.
+
+**Geändert (Verhalten ohne Einfluss auf Ergebnisse)**
+- `import vcgsuite` lädt kein meegkit mehr und damit weder scikit-learn, pyriemann, statsmodels noch
+  `matplotlib.pyplot` (das bisher ein Bildschirm-Backend wählte; Anwendungen mussten `MPLBACKEND=Agg` setzen).
+  meegkit wird erst in `zapline()` importiert. Importzeit von `vcgsuite.hrv.helpers` gemessen 3.6–4.4 s → 1.8–2.2 s;
+  der Rest sind numpy, pandas und scipy selbst.
+- `fir_bandpass` und `zapline` schreiben nicht mehr auf stdout, sondern melden über `logging` (Logger
+  `vcgsuite.preprocessing.filter`, Stufe INFO; sichtbar mit `logging.basicConfig(level=logging.INFO)`). Hintergrund:
+  Windows-Konsolen mit cp1252 scheiterten an „→“, wenn stdout umgeleitet war. Das Paket hängt einen `NullHandler` an
+  den Logger `vcgsuite`. Die übrigen Funktionen drucken ihre Übersichten weiter mit `print`.
+
+**Behoben**
+- numpy ≥ 2.4: `np.trapz` gibt es nicht mehr (`AttributeError` in den T-Wellen-, P-/QRS-Loop- und Bandleistungs-
+  Funktionen; numpy 2.0–2.3 warnten mit `DeprecationWarning`). Jetzt `vcgsuite._compat.trapezoid` (`np.trapezoid`,
+  auf numpy < 2.0 `np.trapz`; dieselbe Rechnung).
+- `signal_utils.savgol_smooth` schrieb bei einer übergebenen `pd.Series` die NaN-Interpolation in die Series zurück:
+  mit pandas < 3 wurden so NaN-Lücken im DataFrame des Aufrufers aufgefüllt (z. B. nach `plot_*_loop_features`), mit
+  pandas 3 (Copy-on-Write) brach die Funktion mit „assignment destination is read-only“ ab. Jetzt auf einer Kopie.
+  Die geglätteten Werte selbst sind unverändert.
+
+**Prüfung**
+- Vorher/nachher auf LUDB 157 (IDT und Kors), einem synthetischen EASI-Signal, der lokalen EASI-Beispielaufnahme und
+  den Filterparametern der Studien-App (130 Hz), jeweils mit und ohne ZapLine, 5120 Einzelgrößen: mit denselben
+  Bibliotheken (Python 3.10, numpy 1.26.4, pandas 2.2.3, scipy 1.13.1, meegkit 0.1.9) **bitgleich zu 0.2.0**. Mit
+  numpy 2.5.5, pandas 3.1.2, scipy 1.18.1 (Python 3.12) Rundungsunterschiede: Median 3e-14 relativ, größte 5e-7
+  (an einem Wert nahe null); R-Zacken, Annotationszeiten und NaN-Muster identisch. meegkit 0.1.9 und 0.2.0 liefern
+  bitgleiche ZapLine-Ergebnisse.
+- Neuer Regressionstest `tests/test_regression.py` mit Referenzwerten aus 0.2.0 (läuft ohne eigene Daten, auch in
+  CI); neue Tests für den Import ohne schwere Pakete, Logging statt stdout, ZapLine ohne meegkit, `savgol_smooth`.
+- Tests lokal grün (115): Python 3.10 mit numpy 1.26/pandas 2.2/scipy 1.13 und mit numpy 2.2/pandas 2.3/scipy 1.15,
+  Python 3.11 mit numpy 2.4/pandas 3.1, Python 3.12 mit numpy 2.5/pandas 3.1/scipy 1.18 (meegkit 0.1.9 und 0.2.0);
+  ohne meegkit 71 grün, 44 übersprungen.
+- CI (GitHub Actions) grün in allen 29 Jobs: Windows, macOS, Linux × Python 3.10–3.14 × alte (numpy 1.26 bzw.
+  2.1 auf 3.13, pandas 2.2, scipy 1.13/1.14) und neue Abhängigkeiten (numpy 2.2–2.5, pandas 2.3–3.1, scipy bis
+  1.18), dazu ohne meegkit auf Linux und Windows; der Regressionstest läuft in jedem Job. Die Tests mit den eigenen
+  Beispielaufnahmen (`sample_data`, nicht versioniert) laufen nur lokal. CI läuft zusätzlich wöchentlich montags.
+
 ## 0.2.0 (2026-12-09)
 
 **Neu**

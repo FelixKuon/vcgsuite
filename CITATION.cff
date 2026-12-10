@@ -5,8 +5,8 @@ title: "vcgsuite: A Python library for ECG/VCG signal processing"
 authors:
   - family-names: Kuon
     given-names: Felix
-version: 0.2.0
-date-released: 2026-12-09
+version: 0.3.0
+date-released: 2026-12-10
 license: MIT
 repository-code: "https://github.com/FelixKuon/vcgsuite"
 abstract: >

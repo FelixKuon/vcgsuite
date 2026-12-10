@@ -6,7 +6,15 @@ Modul-Docstrings der Untermodule für Herkunft/Original-Quelle).
 
 Re-exportiert die wichtigsten Einstiegspunkte der einzelnen Untermodule,
 sodass z. B. `from vcgsuite import load_easi` funktioniert.
+
+Der Import lädt weder meegkit (nur `zapline()`) noch matplotlib oder plotly
+(nur `vcgsuite.viz`). Die Filter (`preprocessing.filter`) melden über den
+Logger "vcgsuite.preprocessing.filter" statt über `print`.
 """
+
+import logging as _logging
+
+_logging.getLogger(__name__).addHandler(_logging.NullHandler())
 
 from .utils import parse_subject_id
 from .io import load_easi, load_ecg12
@@ -22,7 +30,7 @@ from .features import merge_loop_features
 from .hrv import compute_hrv_full, build_rr_dataframe, estimate_resp_rate
 from .pipeline import load_and_process
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 
 __all__ = [
     "__version__",
