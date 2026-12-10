@@ -191,3 +191,62 @@ def test_vcg_morph_and_dir_magnitudes_are_rotation_invariant(df_kinematics, df_a
         assert mags, fn.__name__
         for c in mags:
             assert np.allclose(a[c].to_numpy(float), b[c].to_numpy(float), equal_nan=True, rtol=1e-6, atol=1e-9), (fn.__name__, c)
+
+
+def test_t2idx_matches_argmin_including_ties_and_unsorted():
+    """Schneller Pfad (searchsorted) liefert denselben Index wie argmin(|t - x|), auch bei Gleichstand (erster Index),
+    doppelten Zeitstempeln, Werten ausserhalb, NaN/inf und unsortierter Zeitachse (dort argmin)."""
+    from vcgsuite.features.loop._shared import t2idx           # = vcgsuite._timeaxis.nearest_index
+    rs = np.random.RandomState(0)
+    axes = [np.arange(5000) / 250.0, np.sort(rs.uniform(0, 10, 800)), np.array([0.0, 0.1, 0.1, 0.1, 0.3, 0.3]),
+            np.arange(10, dtype=np.float32) / 3, np.array([0.0, 2.0, 1.0, 3.0]), np.array([0.0, np.nan, 1.0])]
+    for t in axes:
+        lo, hi = np.nanmin(t), np.nanmax(t)
+        xs = np.concatenate([rs.uniform(lo - 1, hi + 1, 500), t[np.isfinite(t)],
+                             (t[:-1] + t[1:])[np.isfinite(t[:-1] + t[1:])] / 2, [np.nan, np.inf, -np.inf]])
+        for x in xs:
+            assert t2idx(x, t) == int(np.argmin(np.abs(t - x))), (t[:6], x)
+
+
+def test_time_rows_matches_mask():
+    """`time_rows` waehlt dieselben Zeilen in derselben Reihenfolge wie die Maske, auch bei unsortierter Zeit und
+    nicht endlichen Grenzen."""
+    import pandas as pd
+    from vcgsuite._timeaxis import time_rows
+    rs = np.random.RandomState(1)
+    frames = [pd.DataFrame({"Time": np.arange(3000) / 250.0}, index=np.arange(3000) + 7),
+              pd.DataFrame({"Time": np.array([0.0, 0.1, 0.1, 0.2, 0.2, 0.5])}),
+              pd.DataFrame({"Time": rs.uniform(0, 5, 200)})]
+    for df in frames:
+        df["X"] = np.arange(len(df))
+        t = df["Time"].to_numpy()
+        bounds = [(a, b) for a, b in rs.uniform(-1, t.max() + 1, (100, 2))]
+        bounds += [(t[3], t[3]), (t[2], t[-2]), (-np.inf, t[4]), (t[1], np.inf), (np.nan, 1.0), (2.0, 1.0)]
+        for a, b in bounds:
+            for rc in (True, False):
+                ref = df[(df["Time"] >= a) & ((df["Time"] <= b) if rc else (df["Time"] < b))]
+                assert time_rows(df, a, b, right_closed=rc).equals(ref), (a, b, rc)
+
+
+def test_ascending_check_is_remembered_per_array_not_shared():
+    """Die Sortierprüfung wird je Zeitachse gemerkt; andere Arrays, Ausschnitte und Richtungen bekommen ihr eigenes
+    Ergebnis (auch bei gleicher Form und gleichen Randwerten)."""
+    import pandas as pd
+    from vcgsuite._timeaxis import ascending as _ascending, median_dt, values_between
+    t = np.arange(1000) / 250.0
+    assert _ascending(t) and _ascending(t[10:500]) and _ascending(t.view()) and _ascending(t)
+    u = t.copy()
+    u[500] = -1.0                                         # gleiche Form, gleicher erster/letzter Wert, unsortiert
+    assert not _ascending(u) and _ascending(t)
+    assert not _ascending(t[::-1])
+    assert not _ascending(np.array([0.0, np.nan, 1.0]))
+    df = pd.DataFrame({"Time": t, "X": 0.0})
+    assert all(_ascending(df["Time"].to_numpy()) for _ in range(3))
+    df2 = pd.DataFrame({"Time": u, "X": 0.0})
+    assert not _ascending(df2["Time"].to_numpy())
+    # gemerkter Median der Zeitschritte: derselbe Wert wie direkt gerechnet, je Array und Ausschnitt eigener Eintrag
+    w = np.cumsum(np.random.RandomState(2).uniform(0.003, 0.005, 2000))
+    for a in (t, w, w[5:900], t, w, df["Time"].to_numpy(), u):
+        assert median_dt(a) == float(np.median(np.diff(a)))
+    for a, lo, hi in ((t, 0.3, 1.7), (w, -1.0, 0.5), (u, 0.3, 1.7), (t, np.nan, 1.0), (t, 2.0, 1.0)):
+        assert np.array_equal(values_between(a, lo, hi), a[(a >= lo) & (a <= hi)])

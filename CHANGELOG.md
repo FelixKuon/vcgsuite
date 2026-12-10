@@ -1,6 +1,8 @@
 # Changelog
 
-## Unveröffentlicht
+## 0.4.0 (2026-12-10)
+
+Atemfrequenz-Modul und lineare Laufzeit bei langen Aufnahmen. **Keine Änderung an bestehenden Zahlen.**
 
 **Neu**
 - `vcgsuite.hrv.respiration` (Einstieg `vcgsuite.estimate_resp_rate(df_rr, window)`): Atemfrequenz mit Suchbereich nach
@@ -10,6 +12,49 @@
   Aus der Desktop-App `ecg-breathing-app` übernommen, gleiche Rechenwege und Konstanten. Begründung, Belege (Simulation,
   LapSim-Aufnahme) und verworfene Alternativen: `docs/atemfrequenz.md`.
 - Bestehende Funktionen (`EDR_CONFIG`, `extract_edr_signal`, `compute_rsa_coherence`) unverändert.
+
+**Schneller (dieselben Ergebnisse)**
+- Annotation (`annotate_all_beats`) und schlagweise Merkmale (`compute_p_wave_features`, `build_vagus_features`,
+  `compute_qrs_features`, `compute_t_wave_features`, `compute_cycle_features`, `compute_vcg_morph_features`,
+  `compute_vcg_dir_features`) fragten je Schlag und Suchfenster die Zeitachse des **ganzen** Signals ab: nächster
+  Abtastpunkt per `argmin(|t - x|)`, Zeitfenster per Maske über alle Zeilen, Median der Zeitschritte. Die Laufzeit
+  wuchs dadurch quadratisch mit der Aufnahmedauer (Anwendungen mussten lange Aufnahmen in Stücken rechnen).
+- Neues internes Modul `vcgsuite._timeaxis`: dieselben Indizes, Zeilen und Werte über `searchsorted` auf der
+  aufsteigenden Zeitachse (bei Gleichstand wie `argmin` der erste Index); was nur von der Zeitachse abhängt
+  (aufsteigend?, Median der Zeitschritte), wird je Zeitachse einmal berechnet und gemerkt. Ist die Zeitachse nicht
+  aufsteigend oder enthält NaN, wird wie bisher über das ganze Signal gerechnet. `features.loop._shared.t2idx` und
+  `time_rows` bleiben importierbar.
+- Grundlinie D (`baseline_d_window`, `baseline_d`) sucht auf einem Ausschnitt um [vorheriges T-Ende, Q_on] (alle
+  Suchfenster und die P-Spitze liegen darin), die T-Welle schneidet ihre Fenster per `time_rows` aus.
+- Gemessen (synthetische EASI-Aufnahme 250 Hz wie im Regressionstest, Python 3.10, numpy 1.26, pandas 2.2):
+
+  | Aufnahme | Annotation 0.3.0 → 0.4.0 | Merkmale 0.3.0 → 0.4.0 |
+  |---|---|---|
+  | 10 min (859 Schläge) | 27,9 s → 13,5 s | 33,8 s → 14,5 s |
+  | 20 min (1763 Schläge) | 72,0 s → 29,8 s | 100,9 s → 27,4 s |
+
+  Merkmale = globale Grenzen, P, Vagus, QRS, T, Zyklus mit Grundlinie D, `VM_*`, `VD_*` zusammen. Was bleibt, ist
+  fester Aufwand je Schlag (vor allem pandas), wächst also linear. Mit Python 3.12, numpy 2.5, pandas 3.1 bei 20 min:
+  Annotation 69,7 s → 24,6 s, Merkmale 78,6 s → 24,2 s.
+
+**Bekannt (unverändert, weil eine Änderung Zahlen ändern würde)**
+- `VM_*`/`VD_*` rechnen Fensterlängen als `round(ms / 1000 / dt)` mit `dt` = Median der Zeitschritte. Bei 250 Hz
+  liegen 10, 30 und 50 ms genau auf halben Abtastpunkten (2,5 / 7,5 / 12,5); ob auf- oder abgerundet wird, hängt
+  dann an der letzten Stelle von `dt` (z. B. 0.004 gegenüber 0.0040000000000000036). Betroffen: `VM_init30_mag`,
+  `VD_term10/30/50_*`, `VD_term_speed_ratio`. Wer eine Aufnahme in Stücken rechnet, kann dort andere Werte bekommen
+  als auf dem Ganzen; das ist mit 0.4.0 für die Laufzeit nicht mehr nötig. Vorschlag für später: Abtastpunkte aus
+  `fs` mit fester Rundungsregel (neue Regressionsreferenz nötig).
+
+**Prüfung**
+- Vorher/nachher alle Tabellen Zelle für Zelle (Annotation, globale Grenzen, P, Vagus, QRS, T, Zyklus mit Grundlinie
+  D, `VM_*`, `VD_*`) auf der synthetischen EASI-Aufnahme (10 und 20 min) und LUDB 157: **bitgleich**, mit Python 3.10
+  (numpy 1.26.4, pandas 2.2.3, scipy 1.13.1) und Python 3.12 (numpy 2.5.5, pandas 3.1.2, scipy 1.18.1). Der
+  Regressionstest (`tests/test_regression.py`, Referenz aus 0.2.0) ist unverändert grün.
+- Neue Tests: nächster Abtastpunkt gegen `argmin` (Gleichstand, doppelte Zeitstempel, außerhalb, NaN/inf,
+  unsortiert, float32), `time_rows`/`values_between` gegen die Maske, gemerkte Prüfung und gemerkter Median je
+  Array und Ausschnitt; `tests/test_respiration.py` (34 Tests, simulierte Daten).
+- Tests lokal grün in beiden Umgebungen: 111 bestanden, 41 übersprungen (die übersprungenen brauchen die nicht
+  versionierten `sample_data`).
 
 ## 0.3.0 (2026-12-10)
 

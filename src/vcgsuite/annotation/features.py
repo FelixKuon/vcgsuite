@@ -7,6 +7,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
+from .._timeaxis import median_dt, time_rows, values_between
 from ..kinematics.frenet_serret import ensure_spherical, smooth, _local_stat, _rank_norm
 
 
@@ -27,10 +28,11 @@ def extract_features(df: pd.DataFrame, twin: np.ndarray, r_peak_t: float,
     feat : pd.DataFrame  –  Feature-Matrix (Samples × FEATURE_COLS + 't_abs').
     """
     df   = ensure_spherical(df)
-    dt   = float(np.median(np.diff(df['Time'].values)))
+    # dt über das ganze Signal und die Zeilen des Fensters: je Fenster aufgerufen, deshalb über `vcgsuite._timeaxis`
+    # (derselbe Wert bzw. dieselben Zeilen, aber nicht bei jedem Aufruf über alle Abtastpunkte).
+    dt   = median_dt(df['Time'].values)
     lw   = max(1, int(local_window_ms / 1000.0 / dt))
-    mask = (df['Time'] >= twin[0]) & (df['Time'] <= twin[-1])
-    sub  = df[mask].copy().reset_index(drop=True)
+    sub  = time_rows(df, twin[0], twin[-1]).copy().reset_index(drop=True)
     tsub = sub['Time'].values
 
     # Rohdaten
@@ -113,7 +115,7 @@ def _extract_features_for_window(df: pd.DataFrame, anchor_t: float,
     t    = df['Time'].values
     tlo  = anchor_t + lo_ms / 1000.0
     thi  = anchor_t + hi_ms / 1000.0
-    twin = t[(t >= tlo) & (t <= thi)]
+    twin = values_between(t, tlo, thi)
     if len(twin) < 3:
         return None
     return extract_features(df, twin, anchor_t)

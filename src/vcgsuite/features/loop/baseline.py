@@ -22,6 +22,8 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
+from ._shared import time_rows
+
 D_WIN_S = 0.035        # Fensterlänge
 D_STEP_S = 0.005       # Schrittweite der Suche
 D2_AFTER_TOFF_S = 0.030
@@ -30,6 +32,21 @@ D1_AFTER_TOFF_S = (0.040, 0.075)
 PPEAK_C_RANGE_MS = (-230.0, -40.0)
 PPEAK_C_AFTER_TOFF_S = 0.020
 D_MIN_SAMPLES = 3
+LOCAL_PAD_S = 0.050    # Rand des Signalausschnitts je Schlag (nur Laufzeit; alle Fenster liegen darin)
+
+
+def _local(df: pd.DataFrame | None, t_qon: float, prev_t_off: float) -> pd.DataFrame | None:
+    """Ausschnitt um [vorheriges T-Ende, Q_on], der alle Suchfenster von D und `p_peak_c` enthält (ab
+    `Q_on - 230 ms` bzw. `T_off_prev`, bis vor `Q_on`). Gleiche Ergebnisse wie auf dem ganzen Signal, aber linear statt
+    quadratisch in der Aufnahmedauer.
+
+    Achtung: `p_peak_c` sieht so den Median der Zeitschritte nur dieses Ausschnitts (in `extract_features`). Das ist
+    gleichgültig, solange es nur über `r_raw`/`r_normalized` abstimmt (beide ohne dt); wer dort Merkmale mit dt
+    (Ableitungen, lokale Fenster) aufnimmt, muss die Gleichheit neu prüfen."""
+    if df is None:
+        return None
+    lo = min(prev_t_off, t_qon + PPEAK_C_RANGE_MS[0] / 1000.0) - LOCAL_PAD_S
+    return time_rows(df, lo, t_qon + LOCAL_PAD_S)
 
 
 def p_peak_c(df_a: pd.DataFrame, t_qon: float, prev_t_off: float) -> float:
@@ -55,6 +72,7 @@ def baseline_d_window(df_sig: pd.DataFrame, t_qon: float, prev_t_off: float,
     """
     if not (np.isfinite(t_qon) and np.isfinite(prev_t_off)):
         return None
+    df_sig, df_kin = _local(df_sig, t_qon, prev_t_off), _local(df_kin, t_qon, prev_t_off)
     t = df_sig['Time'].to_numpy()
     V = df_sig[['X', 'Y', 'Z']].to_numpy()
     try:
@@ -88,6 +106,7 @@ def baseline_d(df_sig: pd.DataFrame, t_qon: float, prev_t_off: float,
     w = baseline_d_window(df_sig, t_qon, prev_t_off, df_kin)
     if w is None:
         return None, None
+    df_sig = _local(df_sig, t_qon, prev_t_off)
     t = df_sig['Time'].to_numpy()
     i0, i1 = np.searchsorted(t, w[0]), np.searchsorted(t, w[1])
     return df_sig[['X', 'Y', 'Z']].to_numpy()[i0:i1].mean(axis=0), w[2]

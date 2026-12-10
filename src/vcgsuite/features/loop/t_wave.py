@@ -36,13 +36,12 @@ from .baseline import baseline_d
 from ..._compat import trapezoid
 from ._shared import (
     safe, t2idx, loop_area_3d, loop_svd, loop_dipol_norm,
-    loop_asym, loop_roundness_fwhm, angle_between, resolve_fs,
+    loop_asym, loop_roundness_fwhm, angle_between, resolve_fs, time_rows,
 )
 
 
 def _slice(df_s: pd.DataFrame, t0: float, t1: float) -> pd.DataFrame:
-    mask = (df_s['Time'] >= t0) & (df_s['Time'] <= t1)
-    return df_s[mask].reset_index(drop=True)
+    return time_rows(df_s, t0, t1).reset_index(drop=True)
 
 
 # TP-Grundlinie für `theta_QT_tp`: Mittel der 40…5 ms VOR P_on, nur wenn der T-Auslauf des
@@ -60,7 +59,7 @@ def _tp_baseline(df_sig: pd.DataFrame, t_pon: float, prev_t_off: float) -> np.nd
     """
     if pd.isna(t_pon) or pd.isna(prev_t_off) or not prev_t_off < t_pon - TP_MIN_GAP_S:
         return None
-    seg = df_sig[(df_sig['Time'] >= t_pon - TP_WINDOW_S[0]) & (df_sig['Time'] < t_pon - TP_WINDOW_S[1])]
+    seg = time_rows(df_sig, t_pon - TP_WINDOW_S[0], t_pon - TP_WINDOW_S[1], right_closed=False)
     if len(seg) < TP_MIN_SAMPLES:
         return None
     return seg[['X', 'Y', 'Z']].to_numpy().mean(axis=0)

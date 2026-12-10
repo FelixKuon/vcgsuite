@@ -14,7 +14,7 @@ import pandas as pd
 
 from .baseline import baseline_d_window
 from .vcg_morph import _ang
-from ._shared import safe, t2idx
+from ._shared import safe, t2idx, median_dt
 
 from ..._compat import trapezoid as _TRAPZ
 TERM_MS = (10, 20, 30, 40, 50, 60)
@@ -203,7 +203,7 @@ def signal_t_end(vcg: np.ndarray, t: np.ndarray, soff: float, toff: float, b: np
     """Signalbasiertes T-Ende (absolute Zeit in s) eines Schlags: erste Zeit nach dem inneren T-Gipfel von |V − b| (15 ms geglättet), an der der Betrag
     auf ≤ 10 % der T-Spitze fällt; gedeckelt bei `toff` (Bibliotheks-T_off, liegt ~110 ms zu spät) bzw. 450 ms nach S_off. Gleiche Logik wie in `compute_vcg_dir_features`;
     NaN, wenn kein innerer Gipfel gefunden wird."""
-    dt = float(np.median(np.diff(t))) if dt is None else dt
+    dt = median_dt(t) if dt is None else dt
     k = lambda ms: int(round(ms / 1000.0 / dt))
     if not np.isfinite(soff):
         return np.nan

@@ -4,7 +4,7 @@
 #  Konsolidiert acht Hilfsfunktionen, die im ursprünglichen Notebook-Export
 #  in P-loop_features.py, QRS-loop_features.py UND T-loop_features.py
 #  (dort sogar zweifach) nahezu wortgleich dupliziert waren:
-#    safe(), t2idx(), loop_area_3d(), loop_svd(), loop_dipol_norm(),
+#    safe(), t2idx() (seit 0.4.0 aus `vcgsuite._timeaxis`), loop_area_3d(), loop_svd(), loop_dipol_norm(),
 #    loop_asym(), loop_roundness_fwhm(), angle_between()
 #
 #  Als Quelle diente P-loop_features.py — die dort ausformulierteste und am
@@ -33,6 +33,8 @@ import pandas as pd
 
 from ...config import FS as _DEFAULT_FS
 from ..._compat import trapezoid
+from ..._timeaxis import median_dt, time_rows  # noqa: F401  (time_rows: hier weiter importierbar)
+from ..._timeaxis import nearest_index as t2idx  # noqa: F401
 
 
 def resolve_fs(df_analysis: pd.DataFrame, fs: float | None = None) -> float:
@@ -57,11 +59,6 @@ def safe(row, col):
         return float(v) if pd.notna(v) else np.nan
     except Exception:
         return np.nan
-
-
-def t2idx(t_sec: float, t_vcg: np.ndarray) -> int:
-    """Zeitstempel [s] → nächster Sample-Index via Zeitachse `t_vcg`."""
-    return int(np.argmin(np.abs(t_vcg - t_sec)))
 
 
 def loop_area_3d(seg: np.ndarray) -> float:

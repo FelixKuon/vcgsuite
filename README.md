@@ -158,6 +158,12 @@ Bekannte, bewusst nicht aufgelöste Einschränkungen:
 - `VM_*`/`VD_*` (Präfixe der zeitaufgelösten VCG-Merkmale) hängen an der
   Grundlinie D; ohne gültiges Fenster (z. B. bei hoher Herzfrequenz) bleiben
   die Spalten NaN.
+- `VM_*`/`VD_*` rechnen Fensterlängen als `round(ms / 1000 / dt)` mit `dt` = Median der Zeitschritte. Bei 250 Hz
+  liegen 10, 30 und 50 ms genau auf halben Abtastpunkten (2,5 / 7,5 / 12,5); ob auf- oder abgerundet wird, hängt dann
+  an der letzten Stelle von `dt`. Betroffen: `VM_init30_mag`, `VD_term10/30/50_*`, `VD_term_speed_ratio`. Wer eine
+  Aufnahme in Stücken rechnet, kann dort andere Werte bekommen als auf dem Ganzen; seit 0.4.0 ist das Rechnen in
+  Stücken für die Laufzeit nicht mehr nötig. Eine feste Rundungsregel (Abtastpunkte aus `fs`) würde Zahlen ändern
+  und ist deshalb offen.
 - `compute_rsa_hf_power` lieferte bis Version 0.1.0 ln(s²) statt ln(ms²)
   (Offset −13.82); behoben.
 
