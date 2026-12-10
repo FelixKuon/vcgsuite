@@ -28,7 +28,7 @@ pip install -e ".[zapline,viz,dev]"
 - `viz` — Plotly für die Visualisierungsmodule (`vcgsuite.viz`)
 - `dev` — pytest für die Test-Suite
 
-Läuft mit Python 3.10 bis 3.13, numpy 1.26 bis 2.x, pandas 2.2 bis 3.x und scipy ab 1.13, unter Windows, macOS und
+Läuft mit Python 3.10 bis 3.14, numpy 1.26 bis 2.x, pandas 2.2 bis 3.x und scipy ab 1.13, unter Windows, macOS und
 Linux (CI-Matrix in `.github/workflows/tests.yml`). `import vcgsuite` lädt weder meegkit noch matplotlib oder plotly.
 
 ## Schnellstart

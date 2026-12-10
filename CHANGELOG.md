@@ -1,8 +1,8 @@
 # Changelog
 
-## 0.3.0 (unveröffentlicht)
+## 0.3.0 (2026-12-10)
 
-Verträglichkeit: neuere numpy-/pandas-/scipy-Versionen, Python 3.13, leichter Import. **Keine Änderung an Zahlen.**
+Verträglichkeit: neuere numpy-/pandas-/scipy-Versionen, Python 3.13 und 3.14, leichter Import. **Keine Änderung an Zahlen.**
 
 **Geändert (Installation)**
 - Abhängigkeiten ohne Obergrenzen: `numpy>=1.24`, `pandas>=2.0`, `scipy>=1.10`, `PyWavelets>=1.4` (bisher
@@ -45,7 +45,10 @@ Verträglichkeit: neuere numpy-/pandas-/scipy-Versionen, Python 3.13, leichter I
 - Tests lokal grün (115): Python 3.10 mit numpy 1.26/pandas 2.2/scipy 1.13 und mit numpy 2.2/pandas 2.3/scipy 1.15,
   Python 3.11 mit numpy 2.4/pandas 3.1, Python 3.12 mit numpy 2.5/pandas 3.1/scipy 1.18 (meegkit 0.1.9 und 0.2.0);
   ohne meegkit 71 grün, 44 übersprungen.
-- CI: Windows, macOS, Linux × Python 3.10–3.14 × alte/neue Abhängigkeiten, dazu ohne meegkit; wöchentlich montags.
+- CI (GitHub Actions) grün in allen 29 Jobs: Windows, macOS, Linux × Python 3.10–3.14 × alte (numpy 1.26 bzw.
+  2.1 auf 3.13, pandas 2.2, scipy 1.13/1.14) und neue Abhängigkeiten (numpy 2.2–2.5, pandas 2.3–3.1, scipy bis
+  1.18), dazu ohne meegkit auf Linux und Windows; der Regressionstest läuft in jedem Job. Die Tests mit den eigenen
+  Beispielaufnahmen (`sample_data`, nicht versioniert) laufen nur lokal. CI läuft zusätzlich wöchentlich montags.
 
 ## 0.2.0 (2026-12-09)
 
