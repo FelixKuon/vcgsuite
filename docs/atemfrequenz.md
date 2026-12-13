@@ -43,12 +43,12 @@ Bis Version 0.1.0 sucht vcgsuite die Atemfrequenz als **Ridge** (Frequenz der gr
 Wavelet-Bild **eines** EDR-Signals (`hrv.analysis`: `EDR_CONFIG`, `_compute_cwt`) in einem **festen** Bereich
 0,05–0,5 Hz (3–30/min). Das funktioniert in Ruhe gut. Es scheitert bei hoher Herzfrequenz:
 
-- **Aufnahme aus der LapSim-Studie (UKE)**, Einkanal-EKG, HF 118–126/min, Atmung um 24/min. Der Ridge der
+- **Einkanal-Aufnahme bei Belastung**, HF 118–126/min, Atmung um 24/min. Der Ridge der
   QRS-Amplitude lag im festen Bereich im Median bei 20/min, zwischen 18 und 23/min springend (mittlere Sprünge
   2,4/min von Fenster zu Fenster); der Ridge des RR-Signals lag bei **6,8/min** — das ist die Blutdruckwelle
   (Mayer-Welle, ~0,1 Hz), nicht die Atmung. Die Aufnahme ist personenbezogen und liegt nur lokal, nicht im Repo.
-- Rückmeldung des betreuenden Professors (Dezember 2026): **„Man sollte alle Parameter einbeziehen. Herzfrequenz von
-  > 100 und Atemfrequenzen um 6/min passt nicht zusammen.“** Dazu die Frage, ob ein Filter, der sich an die mittlere
+- Rückmeldung (Dezember 2026): **Alle Parameter sollten einfließen; eine Herzfrequenz über 100/min und
+  Atemfrequenzen um 6/min passen nicht zusammen.** Dazu die Frage, ob ein Filter, der sich an die mittlere
   Herzfrequenz anpasst (höhere Grenzfrequenz und/oder steilere Flanken), und eine Fusion von QRS-Amplitude und
   RR-Signal (z. B. per CCA) helfen.
 
@@ -57,7 +57,7 @@ Daraus die beiden Ziele: die Suche an die Herzfrequenz binden, und mehrere EDR-S
 ### Warum bei hoher HF ausgerechnet 6/min herauskommt
 
 - Die **respiratorische Sinusarrhythmie (RSA)** — die Atemmodulation der RR-Intervalle — wird bei hoher HF
-  (Belastung, Sympathikus) klein. In der LapSim-Aufnahme nur wenige Millisekunden.
+  (Belastung, Sympathikus) klein. In der Belastungs-Aufnahme nur wenige Millisekunden.
 - Die **Blutdruckwelle** (Baroreflex, ~0,1 Hz) bleibt dagegen kräftig und steckt in RR und, schwächer, auch in der
   Amplitude. Sie wird so zur stärksten langsamen Schwingung.
 - Ein Ridge im festen Bereich 3–30/min nimmt das Stärkste — also die Blutdruckwelle.
@@ -165,7 +165,7 @@ nicht bekannt.
   Rauschboden niedrig (Zahlen in Abschnitt 7).
 - Mit Suchbereich (`hr_adaptive`) wird der Wert mit demselben Gewicht `hr_band_weight` multipliziert. **Das ist
   nötig**: Die Blutdruckwelle steckt in RR und etwas in der Amplitude, ist also auch eine gemeinsame Komponente. Ohne
-  Suchbereich fällt die CCA auf sie herein (Simulation 68 % statt 99,5 %, LapSim 7,0/min statt 23,8/min).
+  Suchbereich fällt die CCA auf sie herein (Simulation 68 % statt 99,5 %, Belastungs-Aufnahme 7,0/min statt 23,8/min).
 
 ### Vorverarbeitung (`fusion_series`) und warum
 
@@ -229,7 +229,7 @@ Suchbereich und Prüfung sind bewusst getrennt:
 - Die **Prüfung meldet** nur. Sie läuft auch, wenn der Suchbereich aus ist, beim Ridge und bei fest eingetragener
   Atemfrequenz. Beispiel: von Hand 5/min bei HF 120 → 24 Schläge je Atemzug → `hr_ok=False`.
 
-So bleibt der Hinweis des Professors („passt nicht zusammen“) in jedem Fall sichtbar, ohne Messungen stillschweigend
+So bleibt der Hinweis „passt nicht zusammen“ in jedem Fall sichtbar, ohne Messungen stillschweigend
 zu verwerfen: Eine echte langsame, geführte Atmung bei erhöhter HF ist möglich und wird markiert, nicht verboten.
 
 ---
@@ -258,7 +258,7 @@ Simulator auf Schlagebene (`tests/beat_sim.py`, identisch mit der App): RR = HF 
 HRV-Rauschen; Amplitude und Rotation mit eigener Atemphase, Rauschen und Drift. 9 Szenarien × 6 Durchläufe,
 60-s-Fenster, Anteil der Fenster mit Fehler ≤ 2/min (Vergleichsskript der App: `tools/edr_vergleich.py`):
 
-| Verfahren | LapSim-artig HF 120 | HF 120, Amp. verrauscht | HF 90, Amp. schwach | HF 110, 36/min | Grenzfall HF 115, 6/min | Mittel |
+| Verfahren | Belastung HF 120 | HF 120, Amp. verrauscht | HF 90, Amp. schwach | HF 110, 36/min | Grenzfall HF 115, 6/min | Mittel |
 |---|---|---|---|---|---|---|
 | Amplitude, fester Bereich (vcgsuite 0.1.0) | 12 | 2 | 26 | 0 | 100 | 51 |
 | **Amplitude, Suchbereich nach HF** | 100 | 50 | 71 | 100 | 100 | **91** |
@@ -283,7 +283,7 @@ Am deutlichsten im Grenzfall HF 115 bei 6/min: Mit der alten Wertung fiel die Tr
 (RR + Amp.) auf 48 % (gute), 24 % (verrauschte) bzw. 0 % (gefaltete Rotation). Mit der quadrierten Wertung trifft
 `test_rotation_in_combination_does_not_hurt` diesen Grenzfall mit guter, verrauschter und atemfreier Rotation.
 
-### Echte Aufnahme (LapSim, lokal)
+### Echte Aufnahme (Einkanal bei Belastung, lokal)
 
 Einkanal-EKG, HF 118–126/min, 35 Fenster à 60 s:
 
@@ -314,7 +314,7 @@ App prüft das mit einem Vergleichstest, sobald sie eine vcgsuite-Version mit di
 | Steilere Flanken (Ordnung 4/8), harter Schnitt | verlieren Grenzfälle (40 % / 2 % statt 100 %), siehe Abschnitt 2 |
 | Hochpass 0,15 Hz für RR beibehalten | macht langsame Atmung im RR unsichtbar; die Blutdruckwelle hält jetzt der Suchbereich fern |
 | Mittel aus Ridge und Kombination | bei Uneinigkeit läge es zwischen Atmung und Blutdruckwelle (Abschnitt 4) |
-| Kombination ohne Suchbereich | Blutdruckwelle ist ebenfalls gemeinsam in RR und Amplitude (68 %; LapSim 7,0/min) |
+| Kombination ohne Suchbereich | Blutdruckwelle ist ebenfalls gemeinsam in RR und Amplitude (68 %; Belastungs-Aufnahme 7,0/min) |
 | Spektrenprodukt Amp. × (RR + 1) | gleich gut wie die CCA, aber auf zwei Signale zugeschnitten, ohne Phase und ohne interpretierbares Maß; nur im Vergleichsskript der App |
 | Kohärenz RR ↔ Amplitude | 94 %, schwächer bei schwacher Amplitude und im Grenzfall |
 | CCA mit Zeitversatz (fusioniertes Signal), Fusion im Wavelet-Bild | kein Gewinn gegenüber der CCA je Fenster |

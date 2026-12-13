@@ -10,7 +10,7 @@ Atemfrequenz-Modul und lineare Laufzeit bei langen Aufnahmen. **Keine Änderung 
   CCA gegen Sinus-Referenzen (Wert ρ1²·(ρ2² + 0,3²); Rotation ausgelassen, wenn θ bei ±180° springt), Bestätigung durch
   den jeweils anderen Schätzer (≤ 2/min, kein Mittelwert) und Prüfung gegen die Herzfrequenz (`hr_fits`, läuft immer).
   Aus der Desktop-App `ecg-breathing-app` übernommen, gleiche Rechenwege und Konstanten. Begründung, Belege (Simulation,
-  LapSim-Aufnahme) und verworfene Alternativen: `docs/atemfrequenz.md`.
+  Einkanal-Aufnahme bei Belastung) und verworfene Alternativen: `docs/atemfrequenz.md`.
 - Bestehende Funktionen (`EDR_CONFIG`, `extract_edr_signal`, `compute_rsa_coherence`) unverändert.
 
 **Schneller (dieselben Ergebnisse)**
