@@ -33,6 +33,10 @@ def annotate_all_beats(df_analysis: pd.DataFrame,
     r_turn_times : np.ndarray    –  R_turn-Zeitpunkte [s], aus `detect_r_turn()`
                                     (gleiche Länge/Reihenfolge wie r_peak_times).
 
+    Bekannter Mangel der P-Grenzen: Die P-Spitze wird nur in [R − 145, R − 95] ms gesucht, sitzt oft an der späten Fenstergrenze, und es wird
+    fast immer ein P gemeldet, auch bei Vorhofflimmern (LUDB: P-Beginn im Median 47 ms zu spät). Für P-Merkmale deshalb
+    `add_global_boundaries` und danach `use_m3_p_wave` verwenden.
+
     Returns
     -------
     df_annotations : pd.DataFrame
