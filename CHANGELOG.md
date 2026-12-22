@@ -34,6 +34,22 @@ mischen. Wer alte Zahlen reproduzieren muss, pinnt die alte Version.
   99 / 97 / 92 %, AV-Block 1. Grades 99 / 91 / 85 %, Vorhofflimmern 99 / 86 / 29 %. Die vorab festgelegte Regel ist **nicht** erfüllt
   (AV-Block: Untergrenze 82.0 statt 83 %), deshalb nur Zusatzspalte. Vorhofflattern wird zu 48 % bestätigt. Kein Rhythmusdetektor.
 
+**Schneller**
+- Die Annotation rechnet alle Schläge gemeinsam (`annotation/batch.py`) und nur noch die Merkmale, über die abgestimmt wird. Die Grundlinie D
+  wird ebenso für alle Schläge auf einmal gesucht (vorher viermal je Schlag, einzeln), die Merkmale greifen auf Arrays statt auf
+  DataFrame-Ausschnitte zu. **Dieselben Zahlen bis aufs Bit**: 52 Aufnahmen (EASI, LUDB, PTB-XL), 828 Schläge, 938 604 Werte, Python 3.9.
+- Der FIR-Filter faltet per FFT. Gleich bis auf Rundung: vom Rohsignal bis zu den Merkmalen kein Wert mehr als 1e-6 relativ anders, kein
+  Zeitpunkt mehr als 1e-13 s, keine anderen NaN.
+- Gemessen (synthetische EASI-Aufnahme 250 Hz bzw. PTB-XL 500 Hz, ein Kern, Python 3.9):
+
+  | Aufnahme | Annotation vorher → nachher | gesamt vorher → nachher |
+  |---|---|---|
+  | 5 min (391 Schläge) | 2,46 s → 0,007 s | 5,6 s → 0,8 s |
+  | 20 min (1779 Schläge) | 11,2 s → 0,02 s | 23,9 s → 3,1 s |
+  | PTB-XL, 10 s, voller Merkmalssatz | | 0,62 s → 0,14 s |
+- `detect_consensus` und `annotate_beat_hierarchical` bleiben als einfache Einzelrechnung, `tests/test_batch.py` prüft die Stapelrechnung dagegen.
+  Die Stimmen je Marker stehen jetzt in `kinematics.constants.HIERARCHICAL_STRATEGIES`.
+
 ## 0.4.0 (2026-12-10)
 
 Atemfrequenz-Modul und lineare Laufzeit bei langen Aufnahmen. **Keine Änderung an bestehenden Zahlen.**
