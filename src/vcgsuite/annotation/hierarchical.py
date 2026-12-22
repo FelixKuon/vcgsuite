@@ -8,7 +8,7 @@ import numpy as np
 import pandas as pd
 
 from .features import detect_consensus
-from ..kinematics.constants import HIERARCHICAL_WINDOWS, Q_OFF_OFFSET_S
+from ..kinematics.constants import HIERARCHICAL_STRATEGIES, HIERARCHICAL_WINDOWS, Q_OFF_OFFSET_S
 
 
 def annotate_beat_hierarchical(df: pd.DataFrame, r_peak_t: float,
@@ -35,86 +35,32 @@ def annotate_beat_hierarchical(df: pd.DataFrame, r_peak_t: float,
     -------
     res : dict  –  Marker-Name → Zeitpunkt [s] (oder NaN).
     """
-    W = HIERARCHICAL_WINDOWS
     res = {'R_peak+': r_peak_t}
+
+    def find(marker, anchor_t):
+        if np.isnan(anchor_t):
+            return np.nan
+        w = HIERARCHICAL_WINDOWS[marker]
+        return detect_consensus(df, anchor_t, w['lo_ms'], w['hi_ms'], HIERARCHICAL_STRATEGIES[marker])[0]
 
     # ── Stufe 2: relativ zu R_peak ────────────────────────────────────────
     if r_turn_t is not None and not np.isnan(r_turn_t):
         res['R_turn'] = r_turn_t                        # ← deterministisch
     else:
-        w = W['R_turn']
-        res['R_turn'], _ = detect_consensus(df, r_peak_t, w['lo_ms'], w['hi_ms'], [
-            ('dtheta_dt_raw', 'MAX'),
-            ('dphi_dt_raw',   'MIN'),
-        ])
-
-    w = W['S_on']
-    res['S_on'], _ = detect_consensus(df, r_peak_t, w['lo_ms'], w['hi_ms'], [
-        ('Curvature_raw',  'MIN'),
-        ('CurvRadius_raw', 'MAX'),
-        ('r_slope',        'MIN'),
-    ])
-    w = W['S_off']
-    res['S_off'], _ = detect_consensus(df, r_peak_t, w['lo_ms'], w['hi_ms'], [
-        ('A_abs_lstd', 'MAX'),
-        ('r_slope',    'MAX'),
-    ])
-    w = W['Q_on']
-    res['Q_on'], _ = detect_consensus(df, r_peak_t, w['lo_ms'], w['hi_ms'], [
-        ('Curvature_raw', 'MAX'),
-        ('V_abs_raw',     'MIN'),
-    ])
+        res['R_turn'] = find('R_turn', r_peak_t)
+    for marker in ('S_on', 'S_off', 'Q_on'):
+        res[marker] = find(marker, r_peak_t)
     res['Q_off'] = r_peak_t + Q_OFF_OFFSET_S
 
     # ── Stufe 3a: P-Komplex ───────────────────────────────────────────────
-    w = W['P_peak']
-    res['P_peak'], _ = detect_consensus(df, r_peak_t, w['lo_ms'], w['hi_ms'], [
-        ('r_raw',        'MAX'),
-        ('r_normalized', 'MAX'),
-    ])
-    if not np.isnan(res['P_peak']):
-        w = W['P_on']
-        res['P_on'], _  = detect_consensus(df, res['P_peak'], w['lo_ms'], w['hi_ms'], [
-            ('dA_abs_dt',     'MAX'),
-            ('dCurvature_dt', 'MIN'),
-        ])
-        w = W['P_off']
-        res['P_off'], _ = detect_consensus(df, res['P_peak'], w['lo_ms'], w['hi_ms'], [
-            ('Curvature_raw', 'MAX'),
-            ('Curvature_sm3', 'MAX'),
-        ])
-    else:
-        res['P_on'] = res['P_off'] = np.nan
+    res['P_peak'] = find('P_peak', r_peak_t)
+    res['P_on'] = find('P_on', res['P_peak'])
+    res['P_off'] = find('P_off', res['P_peak'])
 
-    # ── Stufe 3b: T-Welle ─────────────────────────────────────────────────
-    t_soff = res.get('S_off', np.nan)
-    w = W['T_on']
-    res['T_on'] = detect_consensus(df, t_soff, w['lo_ms'], w['hi_ms'], [
-        ('CurvRadius_raw', 'MIN'),
-        ('dCurvature_dt',  'MIN'),
-    ])[0] if not np.isnan(t_soff) else np.nan
-
-    t_on = res.get('T_on', np.nan)
-    w = W['T_turn1']
-    res['T_turn1'] = detect_consensus(df, t_on, w['lo_ms'], w['hi_ms'], [
-        ('r_raw',         'MAX'),
-        ('r_normalized',  'MAX'),
-        ('Curvature_raw', 'MAX'),
-    ])[0] if not np.isnan(t_on) else np.nan
-
-    t_turn1 = res.get('T_turn1', np.nan)
-    w = W['T_turn2']
-    res['T_turn2'] = detect_consensus(df, t_turn1, w['lo_ms'], w['hi_ms'], [
-        ('r_raw',        'MAX'),
-        ('r_normalized', 'MAX'),
-        ('r_rel',        'MAX'),
-    ])[0] if not np.isnan(t_turn1) else np.nan
-
-    t_turn2 = res.get('T_turn2', np.nan)
-    w = W['T_off']
-    res['T_off'] = detect_consensus(df, t_turn2, w['lo_ms'], w['hi_ms'], [
-        ('dA_abs_dt', 'MIN'),
-        ('dV_abs_dt', 'MIN'),
-    ])[0] if not np.isnan(t_turn2) else np.nan
+    # ── Stufe 3b: T-Welle, jeder Marker relativ zum vorigen ───────────────
+    res['T_on'] = find('T_on', res['S_off'])
+    res['T_turn1'] = find('T_turn1', res['T_on'])
+    res['T_turn2'] = find('T_turn2', res['T_turn1'])
+    res['T_off'] = find('T_off', res['T_turn2'])
 
     return res

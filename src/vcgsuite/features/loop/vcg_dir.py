@@ -12,9 +12,9 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from .baseline import baseline_d_window
+from .baseline import baseline_d_windows, previous_t_off, _column
 from .vcg_morph import _ang
-from ._shared import safe, t2idx, median_dt
+from ._shared import beat_rows, safe, t2idx, median_dt
 
 from ..._compat import trapezoid as _TRAPZ
 TERM_MS = (10, 20, 30, 40, 50, 60)
@@ -23,6 +23,13 @@ T_FINE_MS = (20, 40, 60)
 SPEED_FRAC = 0.15
 T_END_FRAC = 0.10
 OMEGA_MIN_FRAC = 0.10
+
+
+def _inner_peak(x: np.ndarray) -> int | None:
+    """Höchstes inneres lokales Maximum (bei Gleichstand das erste), ohne die zwei Randpunkte; None, wenn es keines gibt."""
+    m = x[2:-2]
+    i = np.flatnonzero((m > x[1:-3]) & (m >= x[3:-1])) + 2 if len(x) > 4 else ()
+    return int(i[np.argmax(x[i])]) if len(i) else None
 
 
 def _unit(v: np.ndarray) -> np.ndarray:
@@ -123,10 +130,9 @@ def _beat(vcg, t, row, b, kind, dt):
     tm_raw = np.linalg.norm(vcg[j0:jmax + 1] - b, axis=1)
     w = max(k(15), 1)
     tm = np.convolve(tm_raw, np.ones(w) / w, mode='same')
-    inner = [i for i in range(2, len(tm) - 2) if tm[i] > tm[i - 1] and tm[i] >= tm[i + 1]]           # nur innere Gipfel, kein Randmaximum
-    if not inner:
+    ip = _inner_peak(tm)                                                    # nur innere Gipfel, kein Randmaximum
+    if ip is None:
         return rec
-    ip = max(inner, key=lambda i: tm[i])
     jp = j0 + ip; tmag = float(tm_raw[max(ip - w, 0):ip + w + 1].max())
     after = np.flatnonzero(tm[ip:] <= T_END_FRAC * tmag)
     je = jp + (int(after[0]) if len(after) else (jmax - jp))
@@ -180,12 +186,10 @@ def compute_vcg_dir_features(df_analysis: pd.DataFrame, df_annotations: pd.DataF
     t = df_analysis['Time'].to_numpy(dtype=float)
     dt = float(np.median(np.diff(t)))
     ann = df_annotations.sort_values('beat_id').reset_index(drop=True)
-    recs, prev_off = [], np.nan
-    for _, row in ann.iterrows():
-        t_prev, prev_off = prev_off, safe(row, 't_T_off')
+    windows = baseline_d_windows(df_analysis, _column(ann, 't_Q_on'), previous_t_off(ann))
+    recs = []
+    for row, w in zip(beat_rows(ann), windows):
         rec = {'beat_id': int(row['beat_id'])}
-        qon = safe(row, 't_Q_on')
-        w = baseline_d_window(df_analysis, qon, t_prev) if np.isfinite(qon) else None
         if w is not None:
             b = vcg[t2idx(w[0], t):t2idx(w[1], t)].mean(axis=0)
             rec.update(_beat(vcg, t, row, b, float(w[2]), dt))
@@ -215,10 +219,9 @@ def signal_t_end(vcg: np.ndarray, t: np.ndarray, soff: float, toff: float, b: np
     tm_raw = np.linalg.norm(vcg[j0:jmax + 1] - b, axis=1)
     w = max(k(15), 1)
     tm = np.convolve(tm_raw, np.ones(w) / w, mode='same')
-    inner = [i for i in range(2, len(tm) - 2) if tm[i] > tm[i - 1] and tm[i] >= tm[i + 1]]
-    if not inner:
+    ip = _inner_peak(tm)
+    if ip is None:
         return np.nan
-    ip = max(inner, key=lambda i: tm[i])
     tmag = float(tm_raw[max(ip - w, 0):ip + w + 1].max())
     after = np.flatnonzero(tm[ip:] <= T_END_FRAC * tmag)
     je = j0 + ip + (int(after[0]) if len(after) else (jmax - (j0 + ip)))

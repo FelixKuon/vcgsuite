@@ -18,7 +18,7 @@ import numpy as np
 import pandas as pd
 
 from ._shared import (
-    safe, t2idx, loop_area_3d, loop_svd, loop_dipol_norm,
+    beat_rows, safe, t2idx, loop_area_3d, loop_svd, loop_dipol_norm,
     loop_asym, loop_roundness_fwhm, angle_between, resolve_fs,
 )
 
@@ -64,17 +64,17 @@ def compute_qrs_features(df_analysis: pd.DataFrame,
                   'T_axis_x', 'T_axis_y', 'T_axis_z',
                   'theta_QT_deg', 'T_mean_speed', 'QT_ms', 'QTc_Bazett']
     vagus_avail = [c for c in vagus_cols if c in df_vagus.columns]
-    vagus_lut = df_vagus.set_index('beat_id')[vagus_avail]
+    vagus_lut = df_vagus.set_index('beat_id')[vagus_avail].to_dict('index')
 
     # ── P-Achsen-Lookup (aus df_p) ─────────────────────────────────────────
-    p_axis_lut = df_p.set_index('beat_id')[['P_axis_x', 'P_axis_y', 'P_axis_z']] \
+    p_axis_lut = dict(zip(df_p['beat_id'], df_p[['P_axis_x', 'P_axis_y', 'P_axis_z']].to_numpy(float))) \
         if all(c in df_p.columns for c in ['P_axis_x', 'P_axis_y', 'P_axis_z']) \
         else None
 
     # ── Feature-Berechnung ────────────────────────────────────────────────
     records = []
 
-    for _, row in df_merged.iterrows():
+    for row in beat_rows(df_merged):
         bid = int(row['beat_id'])
         t_qon = safe(row, 't_Q_on')
         t_rpk = safe(row, 't_R_peak+')
@@ -94,9 +94,9 @@ def compute_qrs_features(df_analysis: pd.DataFrame,
         }
 
         # Vagus-Features übernehmen
-        if bid in vagus_lut.index:
+        if bid in vagus_lut:
             for c in vagus_avail:
-                rec[c] = vagus_lut.loc[bid, c]
+                rec[c] = vagus_lut[bid][c]
         else:
             for c in vagus_avail:
                 rec[c] = np.nan
@@ -165,8 +165,8 @@ def compute_qrs_features(df_analysis: pd.DataFrame,
                         if (np.isfinite(a_early) and np.isfinite(a_late)) else np.nan
 
                 # θ QRS-SVD ↔ P-Achse
-                if p_axis_lut is not None and bid in p_axis_lut.index:
-                    p_ax = p_axis_lut.loc[bid].values.astype(float)
+                if p_axis_lut is not None and bid in p_axis_lut:
+                    p_ax = p_axis_lut[bid]
                     if np.all(np.isfinite(p_ax)):
                         theta_QRS_P = angle_between(QRS_axis, p_ax)
 

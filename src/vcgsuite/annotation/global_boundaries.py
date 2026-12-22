@@ -34,6 +34,8 @@ import numpy as np
 import pandas as pd
 from scipy.ndimage import uniform_filter1d
 
+from .._flattest import flattest_starts
+
 Q3_ON_G = 0.03      # QRS-Beginn: Raumgeschwindigkeit < g · Maximum über >= 6 ms (rückwärts ab R)
 Q3_OFF_G = 0.05     # QRS-Ende:   Raumgeschwindigkeit < g · Maximum über >= 8 ms (vorwärts ab R)
 M3_F = 0.10         # P-Beginn/-Ende: Abstand zur lokalen Grundlinie <= f · Wert an der P-Spitze
@@ -147,15 +149,8 @@ def t_off_t3(t, V, r_peaks, fs: float):
 
 def _flattest_window(t, V, lo, hi, w=0.035, step=0.005):
     """Beginn des 35-ms-Fensters mit kleinster 3D-Weglänge in [lo, hi] (Schritt 5 ms); NaN, wenn keines passt."""
-    best, bs = np.inf, np.nan
-    for s0 in np.arange(lo, hi - w + 1e-9, step):
-        i0, i1 = np.searchsorted(t, s0), np.searchsorted(t, s0 + w)
-        if i1 - i0 < 3:
-            continue
-        L = np.linalg.norm(np.diff(V[i0:i1], axis=0), axis=1).sum()
-        if L < best:
-            best, bs = L, s0
-    return bs
+    a, z = np.searchsorted(t, lo), np.searchsorted(t, hi + w)          # nur der Ausschnitt um den Suchbereich
+    return flattest_starts(t[a:z], V[a:z], [np.arange(lo, hi - w + 1e-9, step)], w)[0]
 
 
 def p_wave_m3(t, V, q_on, t_off_prev, fs: float, f: float = M3_F):
@@ -226,10 +221,23 @@ def p_similarity(t, V, q_on, fs: float) -> np.ndarray:
     if len(keep) < 4:
         return out
     S = np.array(segs)
+    M = _median_of_others(S)
+    dot = (S * M).reshape(len(S), -1).sum(axis=1)
     for j, k in enumerate(keep):
-        m = np.median(np.delete(S, j, axis=0), axis=0)
-        out[k] = (S[j] * m).sum() / (np.linalg.norm(S[j]) * np.linalg.norm(m) + 1e-15)
+        out[k] = dot[j] / (np.linalg.norm(S[j]) * np.linalg.norm(M[j]) + 1e-15)
     return out
+
+
+def _median_of_others(S: np.ndarray) -> np.ndarray:
+    """`np.median(np.delete(S, j, axis=0), axis=0)` für jedes j, mit einmaligem Sortieren (Aufwand wächst nicht quadratisch mit den Schlägen).
+
+    Fehlt ein Wert <= s[k], rückt der nächste nach: der k-te der übrigen ist s[k + 1], sonst s[k]."""
+    m = len(S) - 1
+    lo, hi = (m - 1) // 2, m // 2
+    s = np.partition(S, (lo, lo + 1, hi, hi + 1), axis=0)
+    a = np.where(S > s[lo], s[lo], s[lo + 1])
+    out = a if lo == hi else (a + np.where(S > s[hi], s[hi], s[hi + 1])) / 2
+    return np.where(np.isnan(S).any(axis=0), np.nan, out)
 
 
 def use_m3_p_wave(df_beats: pd.DataFrame, require_confirmed: bool = False) -> pd.DataFrame:
