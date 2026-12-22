@@ -150,3 +150,15 @@ def test_zapline_removes_mains_hum():
     hum = np.sin(2 * np.pi * 50.0 * np.arange(len(signals[0])) / fs)
     for s_in, s_out in zip(signals, out):
         assert abs(np.dot(s_out, hum)) < 0.1 * abs(np.dot(s_in, hum))
+
+
+@pytest.mark.parametrize("taps,n", [(201, 5000), (2001, 5000), (101, 400)])
+def test_fir_filtfilt_equals_scipy(taps, n):
+    from scipy.signal import filtfilt, firwin
+    from vcgsuite.preprocessing.filter import _fir_filtfilt
+    x = np.cumsum(np.random.default_rng(0).normal(size=n)) + 50.0
+    b, pad = firwin(taps, 1.5, pass_zero=False, fs=500), min(3 * taps, n - 1)
+    want = filtfilt(b, [1.0], x, padlen=pad)
+    np.testing.assert_allclose(_fir_filtfilt(b, x, pad), want, rtol=0, atol=1e-9 * np.abs(x).max())
+    x[n // 2] = np.nan                                             # NaN breiten sich nicht weiter aus als mit lfilter
+    np.testing.assert_array_equal(np.isnan(_fir_filtfilt(b, x, pad)), np.isnan(filtfilt(b, [1.0], x, padlen=pad)))

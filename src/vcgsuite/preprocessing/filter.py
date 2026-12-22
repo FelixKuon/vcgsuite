@@ -10,7 +10,7 @@ from __future__ import annotations
 import logging
 
 import numpy as np
-from scipy.signal import firwin, lfilter
+from scipy.signal import firwin, lfilter, oaconvolve
 
 from ..config import FS
 
@@ -76,15 +76,22 @@ def hp_taps_for(fs: float, kernel_s: float = HP_KERNEL_S) -> int:
 
 
 def _fir_filtfilt(b: np.ndarray, x: np.ndarray, padlen: int) -> np.ndarray:
-    """Zero-phase-FIR (a = [1]); rechnerisch identisch zu `scipy.signal.filtfilt(b, [1], x, padlen=padlen)` (ungerade Fortsetzung,
-    stationärer Anfangszustand), aber ohne das lineare Gleichungssystem in `lfilter_zi` (Ordnung = Taps - 1, bei 2001 Taps ~0.3 s je Aufruf).
-    Für FIR ist der stationäre Zustand die Tail-Summe der Koeffizienten."""
+    """Zero-phase-FIR (a = [1]) wie `scipy.signal.filtfilt(b, [1], x, padlen=padlen)`: ungerade Fortsetzung, stationärer Anfangszustand.
+
+    Gerechnet als Faltung per FFT (`oaconvolve`) statt Abtastpunkt für Abtastpunkt; bei 2001 Taps etwa zehnmal schneller, gleich bis auf
+    Rundung (relativ rund 1e-12). Der stationäre Anfangszustand eines FIR heißt: vor dem ersten Wert stand immer schon dieser Wert.
+    Mit NaN/inf im Signal wird wie bisher mit `lfilter` gerechnet, die FFT würde sie über ganze Blöcke verteilen."""
     b = np.asarray(b, float)
-    zi = np.cumsum(b[::-1])[::-1][1:]
     ext = np.concatenate([2 * x[0] - x[padlen:0:-1], x, 2 * x[-1] - x[-2:-padlen - 2:-1]])
-    y, _ = lfilter(b, [1.0], ext, zi=zi * ext[0])
-    y, _ = lfilter(b, [1.0], y[::-1], zi=zi * y[-1])
-    return y[::-1][padlen:-padlen]
+
+    finite = bool(np.isfinite(ext).all())
+
+    def once(e):
+        if not finite:
+            return lfilter(b, [1.0], e, zi=np.cumsum(b[::-1])[::-1][1:] * e[0])[0]
+        return oaconvolve(np.concatenate([np.full(len(b) - 1, e[0]), e]), b, mode='valid')
+
+    return once(once(ext)[::-1])[::-1][padlen:-padlen]
 
 
 def fir_bandpass(signals: list, fs: int = FS,
