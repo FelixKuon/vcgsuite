@@ -110,12 +110,14 @@
 
 from __future__ import annotations
 
+from math import isfinite
+
 import numpy as np
 import pandas as pd
 
-from .baseline import baseline_d_window
+from .baseline import baseline_d_windows, previous_t_off, _column
 from ._shared import (
-    safe, t2idx, loop_tortuosity, count_local_extrema, project_onto_axis,
+    beat_rows, safe, t2idx, loop_tortuosity, count_local_extrema, project_onto_axis,
     angle_between,
 )
 from ...config import LEAD_ORDER as _DEFAULT_LEADS
@@ -290,10 +292,10 @@ def compute_cycle_features(df_analysis: pd.DataFrame,
     df_merged = df_merged.sort_values('beat_id').reset_index(drop=True)
 
     records = []
-    prev_t_off = np.nan
+    windows = baseline_d_windows(df_analysis, _column(df_merged, 't_Q_on'), previous_t_off(df_merged)) \
+        if baseline == 'D' else [None] * len(df_merged)
 
-    for _, row in df_merged.iterrows():
-        t_off_prev, prev_t_off = prev_t_off, safe(row, 't_T_off')
+    for row, w in zip(beat_rows(df_merged), windows):
         bid = int(row['beat_id'])
         t_pon = safe(row, 't_P_on')
         t_ppeak = safe(row, 't_P_peak')
@@ -309,7 +311,7 @@ def compute_cycle_features(df_analysis: pd.DataFrame,
         t_toff = safe(row, 't_T_off')
         rr = safe(row, 'RR_ms')
 
-        t_qrs_end = t_soff if np.isfinite(t_soff) else t_qoff
+        t_qrs_end = t_soff if isfinite(t_soff) else t_qoff
         qrs_axis = np.array([row.get('QRS_axis_svd_x', np.nan),
                               row.get('QRS_axis_svd_y', np.nan),
                               row.get('QRS_axis_svd_z', np.nan)], dtype=float)
@@ -331,10 +333,9 @@ def compute_cycle_features(df_analysis: pd.DataFrame,
         pq_baseline_std = np.nan
         base_win = None
         if baseline == 'D':
-            w = baseline_d_window(df_analysis, t_qon, t_off_prev)
             if w is not None:
                 base_win = (t2idx(w[0], t_vcg), t2idx(w[1], t_vcg))
-        elif np.isfinite(t_pon) and np.isfinite(t_qon) and t_qon > t_pon:
+        elif isfinite(t_pon) and isfinite(t_qon) and t_qon > t_pon:
             base_win = (t2idx(t_pon, t_vcg), t2idx(t_qon, t_vcg))
         if base_win is not None:
             i0, i1 = base_win
@@ -348,11 +349,11 @@ def compute_cycle_features(df_analysis: pd.DataFrame,
         has_baseline = bool(np.all(np.isfinite(baseline_xyz)))
 
         # ── v5/v6: Achsen-Vorzeichen kanonisieren (siehe _canonicalize_axis) ──
-        if has_baseline and has_qrs_axis and np.isfinite(t_rturn):
+        if has_baseline and has_qrs_axis and isfinite(t_rturn):
             qrs_axis = _canonicalize_axis(qrs_axis, vcg[t2idx(t_rturn, t_vcg)], baseline_xyz)
-        if has_baseline and has_p_axis and np.isfinite(t_ppeak):
+        if has_baseline and has_p_axis and isfinite(t_ppeak):
             p_axis = _canonicalize_axis(p_axis, vcg[t2idx(t_ppeak, t_vcg)], baseline_xyz)
-        if has_baseline and has_t_axis and np.isfinite(t_t1):
+        if has_baseline and has_t_axis and isfinite(t_t1):
             t_axis = _canonicalize_axis(t_axis, vcg[t2idx(t_t1, t_vcg)], baseline_xyz)
 
         # ── ST-Streckenlage: 3D-Magnitude + Achsen-Projektion, mehrere Offsets ──
@@ -373,9 +374,9 @@ def compute_cycle_features(df_analysis: pd.DataFrame,
             key = f'{off:.0f}'
             mag_col, axis_col = f'ST_mag_J{key}', f'ST_axis_J{key}'
             rec[mag_col] = rec[axis_col] = np.nan
-            if has_baseline and np.isfinite(t_qrs_end):
+            if has_baseline and isfinite(t_qrs_end):
                 t_st = t_qrs_end + off / 1000.0
-                if not np.isfinite(t_ton) or t_st < t_ton:  # nicht in die T-Welle hineinsampeln
+                if not isfinite(t_ton) or t_st < t_ton:  # nicht in die T-Welle hineinsampeln
                     idx = t2idx(t_st, t_vcg)
                     st_vec = vcg[idx] - baseline_xyz
                     rec[mag_col] = float(np.linalg.norm(st_vec))
@@ -391,18 +392,18 @@ def compute_cycle_features(df_analysis: pd.DataFrame,
         for lead in leads:
             col = f'ST_{lead}_J{PER_LEAD_ST_OFFSET_MS:.0f}'
             rec[col] = np.nan
-            if np.isfinite(baseline_leads.get(lead, np.nan)) and np.isfinite(t_qrs_end):
+            if np.isfinite(baseline_leads.get(lead, np.nan)) and isfinite(t_qrs_end):
                 t_st = t_qrs_end + PER_LEAD_ST_OFFSET_MS / 1000.0
-                if not np.isfinite(t_ton) or t_st < t_ton:
+                if not isfinite(t_ton) or t_st < t_ton:
                     idx = t2idx(t_st, t_vcg)
                     rec[col] = float(lead_arr[lead][idx] - baseline_leads[lead])
 
         # ── ST-Steigung (3D, über QRS-Achse projiziert) ─────────────────────
         rec['ST_slope_3d'] = np.nan
-        if has_qrs_axis and np.isfinite(t_qrs_end):
+        if has_qrs_axis and isfinite(t_qrs_end):
             t0 = t_qrs_end + ST_SLOPE_WINDOW_MS[0] / 1000.0
             t1 = t_qrs_end + ST_SLOPE_WINDOW_MS[1] / 1000.0
-            if not np.isfinite(t_ton) or t1 < t_ton:
+            if not isfinite(t_ton) or t1 < t_ton:
                 i0, i1 = t2idx(t0, t_vcg), t2idx(t1, t_vcg)
                 if i1 - i0 >= 3:
                     seg_st = vcg[i0:i1 + 1]
@@ -413,7 +414,7 @@ def compute_cycle_features(df_analysis: pd.DataFrame,
 
         # ── QRS→T-Übergangsvektor ────────────────────────────────────────────
         rec['QRST_transition_dist'] = rec['QRST_transition_angle_QRSaxis'] = np.nan
-        if np.isfinite(t_qrs_end) and np.isfinite(t_ton):
+        if isfinite(t_qrs_end) and isfinite(t_ton):
             i_end, i_ton = t2idx(t_qrs_end, t_vcg), t2idx(t_ton, t_vcg)
             trans_vec = vcg[i_ton] - vcg[i_end]
             trans_norm = float(np.linalg.norm(trans_vec))
@@ -427,7 +428,7 @@ def compute_cycle_features(df_analysis: pd.DataFrame,
         rec['QRS_path_tortuosity'] = np.nan
         for lead in leads:
             rec[f'QRS_frag_count_{lead}'] = np.nan
-        if np.isfinite(t_qon) and np.isfinite(t_qrs_end) and t_qrs_end > t_qon:
+        if isfinite(t_qon) and isfinite(t_qrs_end) and t_qrs_end > t_qon:
             i0, i1 = t2idx(t_qon, t_vcg), t2idx(t_qrs_end, t_vcg)
             if i1 - i0 >= 4:
                 seg_qrs = vcg[i0:i1 + 1]
@@ -445,7 +446,7 @@ def compute_cycle_features(df_analysis: pd.DataFrame,
         rec['Q_dx'] = rec['Q_dy'] = rec['Q_dz'] = np.nan
         for lead in leads:
             rec[f'Q_depth_{lead}'] = np.nan
-        if np.isfinite(t_qon) and np.isfinite(t_rturn) and t_rturn > t_qon:
+        if isfinite(t_qon) and isfinite(t_rturn) and t_rturn > t_qon:
             i0, i1 = t2idx(t_qon, t_vcg), t2idx(t_rturn, t_vcg)
             rec['Q_dur_ms'] = (t_rturn - t_qon) * 1000
             if i1 - i0 >= 2:
@@ -453,7 +454,7 @@ def compute_cycle_features(df_analysis: pd.DataFrame,
                     seg_q = vcg[i0:i1 + 1]
                     proj_q = project_onto_axis(seg_q, qrs_axis)
                     baseline_proj = project_onto_axis(baseline_xyz.reshape(1, 3), qrs_axis)[0]
-                    if np.isfinite(baseline_proj) and np.all(np.isfinite(proj_q)):
+                    if isfinite(baseline_proj) and np.all(np.isfinite(proj_q)):
                         rec['Q_depth_3d'] = float(baseline_proj - proj_q.min())
                         # v5: rohe Richtung der Q-Zacken-Talsohle (fixes X/Y/Z,
                         # keine Achsen-Vorzeichen-Mehrdeutigkeit) -- Pendant zu
@@ -471,12 +472,12 @@ def compute_cycle_features(df_analysis: pd.DataFrame,
 
         # ── Zyklus-Anteile (RR-normiert) ────────────────────────────────────
         rec['PR_ratio'] = rec['QRS_ratio'] = rec['ST_dur_ms'] = rec['ST_ratio'] = np.nan
-        if np.isfinite(rr) and rr > 0:
-            if np.isfinite(t_qon) and np.isfinite(t_pon):
+        if isfinite(rr) and rr > 0:
+            if isfinite(t_qon) and isfinite(t_pon):
                 rec['PR_ratio'] = ((t_qon - t_pon) * 1000) / rr
-            if np.isfinite(t_qrs_end) and np.isfinite(t_qon):
+            if isfinite(t_qrs_end) and isfinite(t_qon):
                 rec['QRS_ratio'] = ((t_qrs_end - t_qon) * 1000) / rr
-            if np.isfinite(t_ton) and np.isfinite(t_qrs_end):
+            if isfinite(t_ton) and isfinite(t_qrs_end):
                 st_dur = (t_ton - t_qrs_end) * 1000
                 rec['ST_dur_ms'] = st_dur
                 rec['ST_ratio'] = st_dur / rr
@@ -487,19 +488,19 @@ def compute_cycle_features(df_analysis: pd.DataFrame,
         for lead in leads:
             rec[f'R_amp_{lead}'] = rec[f'S_depth_{lead}'] = rec[f'RS_ratio_{lead}'] = np.nan
 
-        if np.isfinite(t_rturn) and np.isfinite(t_son) and t_son > t_rturn:
+        if isfinite(t_rturn) and isfinite(t_son) and t_son > t_rturn:
             rec['R_plateau_dur_ms'] = (t_son - t_rturn) * 1000
-        if np.isfinite(t_son) and np.isfinite(t_soff) and t_soff > t_son:
+        if isfinite(t_son) and isfinite(t_soff) and t_soff > t_son:
             rec['S_dur_ms'] = (t_soff - t_son) * 1000
 
         r_amp_3d = np.nan
         r_amp_lead = {lead: np.nan for lead in leads}
-        if np.isfinite(t_rturn):
+        if isfinite(t_rturn):
             idx_r = t2idx(t_rturn, t_vcg)
             if has_baseline and has_qrs_axis:
                 baseline_proj_qrs = project_onto_axis(baseline_xyz.reshape(1, 3), qrs_axis)[0]
                 r_proj = project_onto_axis(vcg[idx_r].reshape(1, 3), qrs_axis)[0]
-                if np.isfinite(baseline_proj_qrs) and np.isfinite(r_proj):
+                if isfinite(baseline_proj_qrs) and isfinite(r_proj):
                     r_amp_3d = float(r_proj - baseline_proj_qrs)
             for lead in leads:
                 if np.isfinite(baseline_leads.get(lead, np.nan)):
@@ -510,13 +511,13 @@ def compute_cycle_features(df_analysis: pd.DataFrame,
 
         s_depth_3d = np.nan
         s_depth_lead = {lead: np.nan for lead in leads}
-        if np.isfinite(t_son) and np.isfinite(t_soff) and t_soff > t_son:
+        if isfinite(t_son) and isfinite(t_soff) and t_soff > t_son:
             i0, i1 = t2idx(t_son, t_vcg), t2idx(t_soff, t_vcg)
             if i1 - i0 >= 1:
                 if has_baseline and has_qrs_axis:
                     baseline_proj_qrs = project_onto_axis(baseline_xyz.reshape(1, 3), qrs_axis)[0]
                     proj_s = project_onto_axis(vcg[i0:i1 + 1], qrs_axis)
-                    if np.isfinite(baseline_proj_qrs) and np.all(np.isfinite(proj_s)):
+                    if isfinite(baseline_proj_qrs) and np.all(np.isfinite(proj_s)):
                         s_depth_3d = float(baseline_proj_qrs - proj_s.min())
                 for lead in leads:
                     if np.isfinite(baseline_leads.get(lead, np.nan)):
@@ -526,16 +527,16 @@ def compute_cycle_features(df_analysis: pd.DataFrame,
         for lead in leads:
             rec[f'S_depth_{lead}'] = s_depth_lead[lead]
 
-        if np.isfinite(r_amp_3d) and np.isfinite(s_depth_3d):
+        if isfinite(r_amp_3d) and isfinite(s_depth_3d):
             rec['RS_ratio_3d'] = float(abs(r_amp_3d) / (abs(s_depth_3d) + 1e-9))
         for lead in leads:
             ra, sd = r_amp_lead[lead], s_depth_lead[lead]
-            if np.isfinite(ra) and np.isfinite(sd):
+            if isfinite(ra) and isfinite(sd):
                 rec[f'RS_ratio_{lead}'] = float(abs(ra) / (abs(sd) + 1e-9))
 
         # QRS-Formsignatur: Anteile Q-/R-/S-Segment an der QRS-Gesamtdauer
         rec['QRS_shape_Q_frac'] = rec['QRS_shape_R_frac'] = rec['QRS_shape_S_frac'] = np.nan
-        if (np.isfinite(t_qon) and np.isfinite(t_rturn) and np.isfinite(t_son)
+        if (isfinite(t_qon) and isfinite(t_rturn) and isfinite(t_son)
                 and np.isfinite(t_qrs_end)):
             total = t_qrs_end - t_qon
             if total > 0 and t_qon <= t_rturn <= t_son <= t_qrs_end:
@@ -545,7 +546,7 @@ def compute_cycle_features(df_analysis: pd.DataFrame,
 
         # ── v4: T-Wellen-Kerbe (T_turn1 ↔ T_turn2) + T_turn2-basierte QT-Alternative ──
         rec['T_notch_gap_ms'] = rec['T_notch_depth_3d'] = np.nan
-        if np.isfinite(t_t1) and np.isfinite(t_t2) and t_t2 > t_t1:
+        if isfinite(t_t1) and isfinite(t_t2) and t_t2 > t_t1:
             rec['T_notch_gap_ms'] = (t_t2 - t_t1) * 1000
             if has_t_axis:
                 i0, i1 = t2idx(t_t1, t_vcg), t2idx(t_t2, t_vcg)
@@ -556,7 +557,7 @@ def compute_cycle_features(df_analysis: pd.DataFrame,
                         rec['T_notch_depth_3d'] = float(shoulder - proj_notch.min())
 
         rec['QT_alt_ms'] = np.nan
-        if np.isfinite(t_qon) and np.isfinite(t_t2):
+        if isfinite(t_qon) and isfinite(t_t2):
             rec['QT_alt_ms'] = (t_t2 - t_qon) * 1000
 
         # ── v5: transmuraler Repolarisationsgradient (eigene Idee) ───────────
@@ -574,7 +575,7 @@ def compute_cycle_features(df_analysis: pd.DataFrame,
         rec['T_terminal_slope_3d'] = np.nan
         rec['T_early_fall_slope_3d'] = np.nan
         rec['T_late_fall_slope_3d'] = np.nan
-        if np.isfinite(t_t1) and np.isfinite(t_toff) and t_toff > t_t1:
+        if isfinite(t_t1) and isfinite(t_toff) and t_toff > t_t1:
             rec['T_peak_end_ms'] = (t_toff - t_t1) * 1000
             if has_t_axis:
                 i_t1, i_toff = t2idx(t_t1, t_vcg), t2idx(t_toff, t_vcg)
@@ -584,7 +585,7 @@ def compute_cycle_features(df_analysis: pd.DataFrame,
                     if np.all(np.isfinite(proj_term)):
                         rec['T_terminal_slope_3d'] = float(np.polyfit(tt_term, proj_term, 1)[0])
 
-                if np.isfinite(t_t2) and t_t1 < t_t2 < t_toff:
+                if isfinite(t_t2) and t_t1 < t_t2 < t_toff:
                     i_t2 = t2idx(t_t2, t_vcg)
                     if i_t2 - i_t1 >= 2:
                         proj_early = project_onto_axis(vcg[i_t1:i_t2 + 1], t_axis)
@@ -599,7 +600,7 @@ def compute_cycle_features(df_analysis: pd.DataFrame,
 
         # T-Formsignatur: Anteile Anstieg/Mitte(Kerbe)/Abfall an der T-Gesamtdauer
         rec['T_shape_rise_frac'] = rec['T_shape_mid_frac'] = rec['T_shape_fall_frac'] = np.nan
-        if np.isfinite(t_ton) and np.isfinite(t_t1) and np.isfinite(t_t2) and np.isfinite(t_toff):
+        if isfinite(t_ton) and isfinite(t_t1) and isfinite(t_t2) and isfinite(t_toff):
             total = t_toff - t_ton
             if total > 0 and t_ton <= t_t1 <= t_t2 <= t_toff:
                 rec['T_shape_rise_frac'] = (t_t1 - t_ton) / total
@@ -618,7 +619,7 @@ def compute_cycle_features(df_analysis: pd.DataFrame,
             rec[f'P_biphasic_{lead}'] = np.nan
             rec[f'P_term_depth_{lead}'] = rec[f'P_term_dur_ms_{lead}'] = rec[f'PTF_{lead}'] = np.nan
 
-        if np.isfinite(t_pon) and np.isfinite(t_poff) and t_poff > t_pon:
+        if isfinite(t_pon) and isfinite(t_poff) and t_poff > t_pon:
             i0, i1 = t2idx(t_pon, t_vcg), t2idx(t_poff, t_vcg)
             if i1 - i0 >= 4:
                 t_seg = t_vcg[i0:i1 + 1]
@@ -631,7 +632,7 @@ def compute_cycle_features(df_analysis: pd.DataFrame,
                         rec['P_biphasic_3d'] = float(np.isfinite(depth))
                         rec['P_term_depth_3d'] = depth
                         rec['P_term_dur_ms_3d'] = dur_ms
-                        if np.isfinite(depth) and np.isfinite(dur_ms):
+                        if isfinite(depth) and isfinite(dur_ms):
                             rec['PTF_3d'] = depth * (dur_ms / 1000.0)
 
                 for lead in leads:
@@ -643,7 +644,7 @@ def compute_cycle_features(df_analysis: pd.DataFrame,
                         rec[f'P_biphasic_{lead}'] = float(np.isfinite(depth))
                         rec[f'P_term_depth_{lead}'] = depth
                         rec[f'P_term_dur_ms_{lead}'] = dur_ms
-                        if np.isfinite(depth) and np.isfinite(dur_ms):
+                        if isfinite(depth) and isfinite(dur_ms):
                             rec[f'PTF_{lead}'] = depth * (dur_ms / 1000.0)
 
         records.append(rec)

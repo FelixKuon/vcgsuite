@@ -16,7 +16,7 @@ import numpy as np
 import pandas as pd
 
 from ._shared import (
-    safe, t2idx, loop_area_3d, loop_svd, loop_dipol_norm,
+    beat_rows, safe, t2idx, loop_area_3d, loop_svd, loop_dipol_norm,
     loop_asym, loop_roundness_fwhm, angle_between, resolve_fs,
 )
 
@@ -64,7 +64,7 @@ def compute_p_wave_features(df_analysis: pd.DataFrame,
     # und können dadurch leicht divergieren, siehe Analysebericht /
     # Migrations-Kommentar in qrs_complex.py.
     qrs_axes = {}
-    for _, row in df_merged.iterrows():
+    for row in beat_rows(df_merged):
         bid = int(row['beat_id'])
         t_qon = safe(row, 't_Q_on')
         t_soff = safe(row, 't_S_off')
@@ -79,7 +79,7 @@ def compute_p_wave_features(df_analysis: pd.DataFrame,
     # ── Feature-Berechnung pro Beat ───────────────────────────────────────
     records = []
 
-    for _, row in df_merged.iterrows():
+    for row in beat_rows(df_merged):
         bid = int(row['beat_id'])
         t_pon = safe(row, 't_P_on')
         t_ppk = safe(row, 't_P_peak')

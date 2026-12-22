@@ -52,10 +52,17 @@ def resolve_fs(df_analysis: pd.DataFrame, fs: float | None = None) -> float:
     return float(df_analysis.attrs.get("fs", _DEFAULT_FS))
 
 
+def beat_rows(df: pd.DataFrame) -> list:
+    """Zeilen als dicts (statt `iterrows`, das je Schlag eine Series baut)."""
+    return df.to_dict('records')
+
+
 def safe(row, col):
     """Robuster Zugriff auf row[col] → float oder NaN (statt Exception)."""
     try:
         v = row[col]
+        if type(v) is float:                                # Normalfall aus `beat_rows`; NaN bleibt NaN
+            return v
         return float(v) if pd.notna(v) else np.nan
     except Exception:
         return np.nan
@@ -65,7 +72,10 @@ def loop_area_3d(seg: np.ndarray) -> float:
     """Fläche der 3D-Loop-Trajektorie via Kreuzprodukt-Summe (Stokes)."""
     if len(seg) < 3:
         return np.nan
-    crosses = np.cross(seg[:-1], np.diff(seg, axis=0))
+    a, d = seg[:-1], np.diff(seg, axis=0)
+    crosses = np.empty(a.shape)                            # np.cross ausgeschrieben (gleiche Werte, weniger Verwaltung)
+    for c, i, j in ((0, 1, 2), (1, 2, 0), (2, 0, 1)):
+        crosses[:, c] = a[:, i] * d[:, j] - a[:, j] * d[:, i]
     return 0.5 * np.linalg.norm(crosses.sum(axis=0))
 
 
@@ -112,7 +122,7 @@ def angle_between(v1: np.ndarray, v2: np.ndarray) -> float:
     n1, n2 = np.linalg.norm(v1), np.linalg.norm(v2)
     if n1 == 0 or n2 == 0:
         return np.nan
-    cos_a = np.clip(np.dot(v1, v2) / (n1 * n2), -1, 1)
+    cos_a = min(max(np.dot(v1, v2) / (n1 * n2), -1.0), 1.0)
     return np.degrees(np.arccos(cos_a))
 
 

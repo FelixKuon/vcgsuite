@@ -23,6 +23,8 @@ import numpy as np
 import pandas as pd
 
 from ._shared import time_rows
+from ..._flattest import flattest_starts
+from ..._timeaxis import ascending
 
 D_WIN_S = 0.035        # Fensterlänge
 D_STEP_S = 0.005       # Schrittweite der Suche
@@ -110,6 +112,47 @@ def baseline_d(df_sig: pd.DataFrame, t_qon: float, prev_t_off: float,
     t = df_sig['Time'].to_numpy()
     i0, i1 = np.searchsorted(t, w[0]), np.searchsorted(t, w[1])
     return df_sig[['X', 'Y', 'Z']].to_numpy()[i0:i1].mean(axis=0), w[2]
+
+
+_KIN_COLS = ('Curvature', 'A_abs', 'V_abs', 'Torsion')      # ohne diese Spalten findet `p_peak_c` nichts (Rückfall D1)
+
+
+def baseline_d_windows(df_sig: pd.DataFrame, t_qon, prev_t_off) -> list:
+    """`baseline_d_window` für alle Schläge auf einmal (dieselben Fenster bis aufs Bit): je Schlag (Start, Ende, Art) oder None."""
+    from ...annotation.batch import Signals, consensus_batch
+    q, p = np.asarray(t_qon, float), np.asarray(prev_t_off, float)
+    t = df_sig['Time'].to_numpy()
+    if not ascending(t):
+        return [baseline_d_window(df_sig, a, b) for a, b in zip(q, p)]
+    ok = np.isfinite(q) & np.isfinite(p)
+    pk = np.full(len(q), np.nan)
+    if ok.any() and all(c in df_sig for c in _KIN_COLS):
+        lo = np.maximum(PPEAK_C_RANGE_MS[0], (p + PPEAK_C_AFTER_TOFF_S - q) * 1000.0)
+        use = ok & (PPEAK_C_RANGE_MS[1] - np.where(ok, lo, 0.0) >= 20)
+        pk[use] = consensus_batch(Signals(df_sig), q[use], lo[use], PPEAK_C_RANGE_MS[1], [("r_raw", "MAX"), ("r_normalized", "MAX")])
+    none = np.empty(0)
+    starts = [np.arange(b + D2_AFTER_TOFF_S, k - D2_BEFORE_PPEAK_S - D_WIN_S + 1e-9, D_STEP_S)
+              if k - D2_BEFORE_PPEAK_S - (b + D2_AFTER_TOFF_S) >= D_WIN_S else none for k, b in zip(pk.tolist(), p.tolist())]
+    best = flattest_starts(t, df_sig[['X', 'Y', 'Z']].to_numpy(), starts, D_WIN_S, D_MIN_SAMPLES)
+    out: list = [None] * len(q)
+    for i in np.flatnonzero(ok):
+        cands = [(2, best[i], best[i] + D_WIN_S)] if np.isfinite(best[i]) else []
+        cands.append((1, p[i] + D1_AFTER_TOFF_S[0], p[i] + D1_AFTER_TOFF_S[1]))
+        for kind, s0, s1 in cands:
+            if s1 < q[i] and t.searchsorted(s1) - t.searchsorted(s0) >= D_MIN_SAMPLES:
+                out[i] = (float(s0), float(s1), kind)
+                break
+    return out
+
+
+def previous_t_off(df_beats: pd.DataFrame) -> np.ndarray:
+    """`t_T_off` des jeweils vorigen Schlags (Zeilenreihenfolge), beim ersten NaN."""
+    v = df_beats['t_T_off'].to_numpy(float) if 't_T_off' in df_beats else np.full(len(df_beats), np.nan)
+    return np.concatenate([[np.nan], v[:-1]])[:len(df_beats)]
+
+
+def _column(df: pd.DataFrame, name: str) -> np.ndarray:
+    return df[name].to_numpy(float) if name in df else np.full(len(df), np.nan)
 
 
 def geometry_frame(df_a: pd.DataFrame) -> pd.DataFrame:

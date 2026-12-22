@@ -24,6 +24,7 @@ import pandas as pd
 
 _CACHE: dict = {}          # id(speicherbesitzendes Array) -> (weakref, {(Name, Ausschnitt): Wert})
 _CACHE_PER_ARRAY = 64      # viele Ausschnitte desselben Arrays: Liste klein halten
+_LAST: tuple = (lambda: None, False)   # (schwacher Verweis, aufsteigend?) des zuletzt geprüften Arrays: spart die Schlüsselbildung je Aufruf
 
 
 def _memo(t: np.ndarray, name: str, fn: Callable[[np.ndarray], object]):
@@ -53,12 +54,18 @@ def _memo(t: np.ndarray, name: str, fn: Callable[[np.ndarray], object]):
 
 def ascending(t: np.ndarray) -> bool:
     """`t` (1D) aufsteigend (gleiche Werte erlaubt) und ohne NaN? Je Zeitachse einmal geprüft."""
+    global _LAST
+    last = _LAST
+    if last[0]() is t:
+        return last[1]
     t = np.asarray(t)
     if t.ndim != 1:
         return False
     if len(t) < 2:
         return not bool(np.isnan(t).any()) if t.dtype.kind == 'f' else True
-    return _memo(t, 'ascending', lambda a: bool(np.all(a[1:] >= a[:-1])))
+    val = _memo(t, 'ascending', lambda a: bool(np.all(a[1:] >= a[:-1])))
+    _LAST = (weakref.ref(t), val)
+    return val
 
 
 def median_dt(t: np.ndarray) -> float:
@@ -77,7 +84,13 @@ def nearest_index(t_sec: float, t: np.ndarray) -> int:
     a = np.asarray(t)
     n = len(a) if a.ndim == 1 else 0
     if n >= 2 and np.isfinite(t_sec) and ascending(a):
-        j = int(np.searchsorted(a, t_sec, side='left'))
+        j = int(a.searchsorted(t_sec, side='left'))
+        if a.dtype == np.float64:                           # dieselbe Rechnung mit einzelnen Zahlen statt Arrays
+            x, at = float(t_sec), a.item
+            k = 0 if j <= 0 else n - 1 if j >= n else j - 1 if abs(at(j - 1) - x) <= abs(at(j) - x) else j
+            while k > 0 and abs(at(k - 1) - x) == abs(at(k) - x):
+                k -= 1
+            return k
         if j <= 0:
             k = 0
         elif j >= n:
@@ -98,6 +111,14 @@ def values_between(t: np.ndarray, t0: float, t1: float) -> np.ndarray:
         i1 = int(np.searchsorted(t, t1, side='right'))
         return t[i0:max(i0, i1)]
     return t[(t >= t0) & (t <= t1)]
+
+
+def time_index(t: np.ndarray, t0: float, t1: float, right_closed: bool = True):
+    """Index (Slice, sonst Maske) der Abtastpunkte mit ``t0 <= t <= t1`` (``right_closed=False``: ``< t1``), dieselben wie in `time_rows`."""
+    if np.isfinite(t0) and np.isfinite(t1) and ascending(t):
+        i0 = int(t.searchsorted(t0, side='left'))
+        return slice(i0, max(i0, int(t.searchsorted(t1, side='right' if right_closed else 'left'))))
+    return (t >= t0) & ((t <= t1) if right_closed else (t < t1))
 
 
 def time_rows(df: pd.DataFrame, t0: float, t1: float, right_closed: bool = True) -> pd.DataFrame:

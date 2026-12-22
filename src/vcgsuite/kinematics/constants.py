@@ -48,6 +48,21 @@ HIERARCHICAL_WINDOWS = {
     "T_off":   {"anchor": "T_turn2", "lo_ms":  60, "hi_ms": 140},
 }
 
+# Merkmale, die im jeweiligen Fenster abstimmen: (Merkmal, MAX|MIN). Ergebnis ist der Median der Stimmen.
+HIERARCHICAL_STRATEGIES = {
+    "R_turn":  [("dtheta_dt_raw", "MAX"), ("dphi_dt_raw", "MIN")],
+    "S_on":    [("Curvature_raw", "MIN"), ("CurvRadius_raw", "MAX"), ("r_slope", "MIN")],
+    "S_off":   [("A_abs_lstd", "MAX"), ("r_slope", "MAX")],
+    "Q_on":    [("Curvature_raw", "MAX"), ("V_abs_raw", "MIN")],
+    "P_peak":  [("r_raw", "MAX"), ("r_normalized", "MAX")],
+    "P_on":    [("dA_abs_dt", "MAX"), ("dCurvature_dt", "MIN")],
+    "P_off":   [("Curvature_raw", "MAX"), ("Curvature_sm3", "MAX")],
+    "T_on":    [("CurvRadius_raw", "MIN"), ("dCurvature_dt", "MIN")],
+    "T_turn1": [("r_raw", "MAX"), ("r_normalized", "MAX"), ("Curvature_raw", "MAX")],
+    "T_turn2": [("r_raw", "MAX"), ("r_normalized", "MAX"), ("r_rel", "MAX")],
+    "T_off":   [("dA_abs_dt", "MIN"), ("dV_abs_dt", "MIN")],
+}
+
 # Q_off wird nicht per Konsens-Fenster bestimmt, sondern als fixer Offset
 # relativ zum R_peak+ Zeitpunkt berechnet (Q_off = R_peak+ + Q_OFF_OFFSET_S),
 # siehe annotation/hierarchical.py.
