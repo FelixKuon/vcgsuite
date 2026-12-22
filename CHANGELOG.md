@@ -22,6 +22,8 @@ mischen. Wer alte Zahlen reproduzieren muss, pinnt die alte Version.
   alles, was kein VCG benutzt (Filter, HRV aus RR-Intervallen).
 - Neue Tests (`tests/test_transform.py`) prüfen die Matrizen gegen die gedruckten Quellen. Die Regressionsreferenz ist neu geschrieben;
   Einträge ohne VCG (`app`) sind darin gleich geblieben.
+- Beispiel-Notebooks und README-Bild neu erzeugt. Die alten Ausgaben stammten aus 0.1.0, die Unterschiede enthalten also auch die
+  Änderungen aus 0.2.0 bis 0.4.0.
 
 ## 0.4.0 (2026-12-10)
 
