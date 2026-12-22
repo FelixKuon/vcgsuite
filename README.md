@@ -15,6 +15,9 @@ ein installierbares, testbares Python-Paket.
 
 <p align="center"><em>Neun Herzschläge derselben Aufnahme, automatisch erkannt und übereinandergelegt — siehe <a href="examples/notebooks/00_showcase.ipynb"><code>00_showcase.ipynb</code></a> (läuft ohne eigene Daten, LUDB-Beispiel liegt bei).</em></p>
 
+> **Wichtig:** Bis Version 0.4.0 hatten die Matrizen für die VCG-Transformation falsche Vorzeichen (12 Kanäle und EASI). Mit 0.5.0 korrigiert,
+> Ergebnisse sind nicht vergleichbar, siehe [CHANGELOG](CHANGELOG.md).
+
 ## Installation
 
 ```bash

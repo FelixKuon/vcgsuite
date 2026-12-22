@@ -10,7 +10,8 @@ Verglichen werden je Spalte Anzahl nicht-endlicher Werte, Mittel, Standardabweic
 R-Zacken und Annotationszeiten die Einzelwerte. Toleranz: 1e-6 × größter Betrag der Spalte (Rundungsunterschiede
 zwischen numpy-/scipy-Versionen und Plattformen liegen weit darunter; jede echte Änderung der Kette darüber).
 
-Referenz erzeugt mit vcgsuite 0.2.0 (numpy 1.26, pandas 2.2, scipy 1.13). Neu schreiben nur bei einer gewollten,
+Referenz erzeugt mit vcgsuite 0.5.0 (numpy 1.26, pandas 2.2, scipy 1.13); bis 0.4.0 galt die Referenz aus 0.2.0 mit den
+alten Matrix-Vorzeichen. Neu schreiben nur bei einer gewollten,
 im CHANGELOG begründeten Änderung der Zahlen:  python tests/test_regression.py --write
 """
 

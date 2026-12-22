@@ -167,6 +167,8 @@ statt eines hartcodierten Default-Werts.
 | `QLSV` | Guillem et al. 2006 | QRS-Komplex |
 | `PLSV` | Guillem et al. 2006 | P-Welle |
 
+Vorzeichen in 0.5.0 korrigiert; Ergebnisse aus 0.1.0 bis 0.4.0 sind nicht vergleichbar, siehe [CHANGELOG](../CHANGELOG.md).
+
 ---
 
 ## Status der ursprünglich "geplanten Erweiterungen"

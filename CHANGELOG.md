@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.5.0 (unveröffentlicht)
+
+**Fehlerkorrektur, die Zahlen ändert:** In allen Matrizen für die VCG-Transformation waren seit 0.1.0 einzelne Vorzeichen falsch (die Beträge
+stimmten). Jedes mit 0.1.0 bis 0.4.0 berechnete VCG ist betroffen, aus 12 Kanälen und aus EASI. Ergebnisse vor und nach 0.5.0 nicht
+mischen. Wer alte Zahlen reproduzieren muss, pinnt die alte Version.
+
+| Matrix | falsche Vorzeichen | Beleg |
+|---|---|---|
+| `IDT` (Standard) | 7 von 24 | Edenbrandt & Pahlm 1988; IDT × Dower-Matrix ergibt jetzt die Einheitsmatrix |
+| `KORS` | 6 von 24 | Jaros 2019 Tab. 2, Vondrak 2022 Tab. 1 |
+| `QLSV` | 9 von 24 | Jaros 2019 Tab. 4, Vondrak 2022 |
+| `PLSV` | 7 von 24 | Vondrak 2022 |
+| EASI, `T[0, 2]` | −0.109 statt +0.109 | Feild, US-Patent 2002, Gl. (1) |
+
+- **Wirkung bei 12 Kanälen**, gemessen gegen das Frank-VCG der PTB-Datenbank (199 Personen, Mediane, alt → neu): Signalfehler IDT
+  104 → 80 µV, KORS 73 → 43 µV, QLSV 85 → 56 µV, PLSV 70 → 54 µV; Fehler im QRS-T-Winkel IDT 13.5° → 13.8°, KORS 11.5° → 6.9°,
+  QLSV 14.1° → 8.9°, PLSV 12.4° → 9.0°.
+- **Wirkung bei EASI**, nur abgeschätzt (kein Frank-Vergleich): QRS-Achse im Median 14°, QRS-T-Winkel 7°.
+- **Unverändert:** Schnittstellen, Standardmatrix (`IDT`), Achsenrichtungen (Z bei 12 Kanälen nach vorn, bei EASI nach hinten positiv) und
+  alles, was kein VCG benutzt (Filter, HRV aus RR-Intervallen).
+- Neue Tests (`tests/test_transform.py`) prüfen die Matrizen gegen die gedruckten Quellen. Die Regressionsreferenz ist neu geschrieben;
+  Einträge ohne VCG (`app`) sind darin gleich geblieben.
+
 ## 0.4.0 (2026-12-10)
 
 Atemfrequenz-Modul und lineare Laufzeit bei langen Aufnahmen. **Keine Änderung an bestehenden Zahlen.**
