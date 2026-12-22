@@ -25,6 +25,15 @@ mischen. Wer alte Zahlen reproduzieren muss, pinnt die alte Version.
 - Beispiel-Notebooks und README-Bild neu erzeugt. Die alten Ausgaben stammten aus 0.1.0, die Unterschiede enthalten also auch die
   Änderungen aus 0.2.0 bis 0.4.0.
 
+**Neu: genauere P-Welle, wahlweise** (Standard unverändert)
+- `vcgsuite.annotation.use_m3_p_wave(df_beats)` nach `add_global_boundaries` setzt M3 als `t_P_on/peak/off` ein, alle folgenden Merkmale
+  rechnen damit. Ohne gefundenes P stehen dort NaN, die alten Werte bleiben als `t_P_*_lib`. LUDB (60 Aufnahmen, gerade IDs, nur beschreibend):
+  `PQ_ms` im Median 98 → 156 ms, Kardiologen in Ableitung II 168 ms.
+- `add_global_boundaries` ergänzt `P_sim_m3` (Ähnlichkeit des Abschnitts vor dem QRS mit den übrigen Schlägen, `p_similarity`) und
+  `P_confirmed_m3` (M3 findet P und Ähnlichkeit ≥ 0.5). PTB-XL-Test, Anteil der Schläge mit P, Standard / M3 / bestätigt: Sinusrhythmus
+  99 / 97 / 92 %, AV-Block 1. Grades 99 / 91 / 85 %, Vorhofflimmern 99 / 86 / 29 %. Die vorab festgelegte Regel ist **nicht** erfüllt
+  (AV-Block: Untergrenze 82.0 statt 83 %), deshalb nur Zusatzspalte. Vorhofflattern wird zu 48 % bestätigt. Kein Rhythmusdetektor.
+
 ## 0.4.0 (2026-12-10)
 
 Atemfrequenz-Modul und lineare Laufzeit bei langen Aufnahmen. **Keine Änderung an bestehenden Zahlen.**
