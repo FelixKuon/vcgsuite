@@ -34,7 +34,9 @@ import numpy as np
 import pandas as pd
 from scipy.ndimage import uniform_filter1d
 
+from .._core import core
 from .._flattest import flattest_starts
+from .._timeaxis import ascending
 
 Q3_ON_G = 0.03      # QRS-Beginn: Raumgeschwindigkeit < g · Maximum über >= 6 ms (rückwärts ab R)
 Q3_OFF_G = 0.05     # QRS-Ende:   Raumgeschwindigkeit < g · Maximum über >= 8 ms (vorwärts ab R)
@@ -60,6 +62,14 @@ def _cumpath(Vs: np.ndarray) -> np.ndarray:
     return np.concatenate([[0.0], np.cumsum(np.linalg.norm(np.diff(Vs, axis=0), axis=1))])
 
 
+def _smooth_q3(V, fs: float) -> np.ndarray:
+    return uniform_filter1d(np.asarray(V, float), size=max(int(round(0.010 * fs)), 1), axis=0, mode="nearest")
+
+
+def _smooth_t3(V, fs: float) -> np.ndarray:
+    return uniform_filter1d(np.asarray(V, float), size=int(0.020 * fs), axis=0, mode="nearest")
+
+
 def qrs_bounds_q3(t, V, r_peaks, fs: float, on_g: float = Q3_ON_G, off_g: float = Q3_OFF_G):
     """QRS-Beginn und -Ende je R-Zacke per Schwellenkreuzung der Raumgeschwindigkeit.
 
@@ -72,7 +82,7 @@ def qrs_bounds_q3(t, V, r_peaks, fs: float, on_g: float = Q3_ON_G, off_g: float 
         Array (n, 2) mit (QRS_on, QRS_off) in s; NaN, wenn innerhalb R − 150 ms bzw. R + 200 ms nichts gefunden wird.
     """
     t = np.asarray(t, float)
-    Vs = uniform_filter1d(np.asarray(V, float), size=max(int(round(0.010 * fs)), 1), axis=0, mode="nearest")
+    Vs = _smooth_q3(V, fs)
     s = np.linalg.norm(np.gradient(Vs, axis=0) * fs, axis=1)
     n6, n8 = int(0.006 * fs), int(0.008 * fs)
     out = []
@@ -114,7 +124,7 @@ def t_off_t3(t, V, r_peaks, fs: float):
     """
     t = np.asarray(t, float)
     R_list = np.asarray(r_peaks, float)
-    Vs = uniform_filter1d(np.asarray(V, float), size=int(0.020 * fs), axis=0, mode="nearest")
+    Vs = _smooth_t3(V, fs)
     cs = _cumpath(Vs)
     base = [_baseline(t, Vs, cs, R, fs) for R in R_list]
     out = []
@@ -294,13 +304,16 @@ def add_global_boundaries(df_beats: pd.DataFrame, df_analysis: pd.DataFrame, vcg
     ok = np.isfinite(R)
     order = np.argsort(R[ok])
     idx = np.flatnonzero(ok)[order]
+    kernel = core() if len(t) > 2 and ascending(t) and np.isfinite(V).all() else None   # Rust-Kern: dieselbe Rechnung, sonst Python
+    if kernel is not None and (qrs or t_off or p):
+        qt = kernel.qrs_t_bounds(t, _smooth_q3(V, fs), _smooth_t3(V, fs), R[idx], fs, Q3_ON_G, Q3_OFF_G)
     if qrs:
-        qq = qrs_bounds_q3(t, V, R[idx], fs)
+        qq = qrs_bounds_q3(t, V, R[idx], fs) if kernel is None else qt[:, :2]
         for col, j in (("t_Q_on_q3", 0), ("t_S_off_q3", 1)):
             v = np.full(len(out), np.nan)
             v[idx] = qq[:, j]
             out[col] = v
-    to = t_off_t3(t, V, R[idx], fs) if (t_off or p) else None
+    to = None if not (t_off or p) else t_off_t3(t, V, R[idx], fs) if kernel is None else qt[:, 2]
     if t_off:
         v = np.full(len(out), np.nan)
         v[idx] = to
@@ -308,7 +321,8 @@ def add_global_boundaries(df_beats: pd.DataFrame, df_analysis: pd.DataFrame, vcg
     if p:
         qon = out["t_Q_on"].to_numpy(float)[idx] if "t_Q_on" in out else np.full(len(idx), np.nan)
         prev = np.r_[np.nan, to[:-1]]
-        pw = np.array([p_wave_m3(t, V, q, pr, fs) for q, pr in zip(qon, prev)], float).reshape(-1, 3)
+        pw = kernel.p_bounds(t, V, qon, prev[:len(qon)], fs, M3_F) if kernel is not None else \
+            np.array([p_wave_m3(t, V, q, pr, fs) for q, pr in zip(qon, prev)], float).reshape(-1, 3)
         for col, j in (("t_P_on_m3", 0), ("t_P_peak_m3", 1), ("t_P_off_m3", 2)):
             v = np.full(len(out), np.nan)
             v[idx] = pw[:, j]

@@ -2,6 +2,8 @@ import numpy as np
 import pandas as pd
 from scipy.signal import find_peaks
 
+from .._core import core
+
 
 def detect_r_peaks(df: pd.DataFrame, percentile: float = 95, prom_frac: float = 0.30,
                     min_rr_ms: float = 400.0, window_s: float = 10.0
@@ -33,10 +35,11 @@ def detect_r_peaks(df: pd.DataFrame, percentile: float = 95, prom_frac: float = 
     # berechnet, deren Ergebnis sofort durch die untenstehende
     # rolling().quantile()-Variante überschrieben wurde, ohne je verwendet
     # zu werden. Dieser tote Code wurde entfernt.
+    kernel = core() if np.isfinite(sig).all() else None                      # Rust-Kern: dasselbe Perzentil, schneller
+    rolling = pd.Series(sig).rolling(win_samples, center=True, min_periods=win_samples // 2)
     local_height = (
-        pd.Series(sig)
-        .rolling(win_samples, center=True, min_periods=win_samples // 2)
-        .quantile(percentile / 100.0)
+        (rolling.quantile(percentile / 100.0) if kernel is None
+         else pd.Series(kernel.rolling_quantile(sig, win_samples, percentile / 100.0)))
         .bfill().ffill()
         .values
     )

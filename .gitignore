@@ -28,3 +28,4 @@ venv/
 # notebooks/ludb_common.py: LUDB_DIR = <Repo-Parent>/lobachevsky-university-
 # electrocardiography-database-1.0.1/).
 /lobachevsky-university-electrocardiography-database-1.0.1/
+rust/target/

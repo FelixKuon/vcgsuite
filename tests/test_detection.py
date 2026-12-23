@@ -1,6 +1,9 @@
 """R-Peak- und R-Turn-Detektion (vcgsuite.detection)."""
 
 import numpy as np
+import pandas as pd
+
+from vcgsuite.detection import detect_r_turn
 
 
 def test_r_peaks_found_in_plausible_physiological_range(r_peaks, df_kinematics):
@@ -31,3 +34,14 @@ def test_r_turn_follows_r_peak(r_peaks, r_turn):
     delta_ms = (r_turn_times[valid] - r_peak_times[valid]) * 1000
     assert np.all(delta_ms >= 4.9)
     assert np.all(delta_ms <= 13.1)
+
+
+def test_r_turn_equals_full_mask():
+    """Fenster per `searchsorted` statt Maske über das ganze Signal: dieselben Zeitpunkte."""
+    rng = np.random.default_rng(0)
+    t, sig = np.arange(5000) / 500.0, rng.random(5000)
+    r = np.sort(rng.uniform(0, t[-1] + 0.01, 60))
+    got, values = detect_r_turn(pd.DataFrame({"Time": t, "A_abs": sig}), r)
+    for rp, g, v in zip(r, got, values):
+        m = (t >= rp + 0.005) & (t <= rp + 0.013)
+        assert (np.isnan(g) and m.sum() < 2) or (g, v) == (t[m][np.argmin(sig[m])], sig[m].min())

@@ -1,0 +1,19 @@
+[package]
+name = "vcgcore"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Rechenkern fuer die schlagweisen VCG-Merkmale von vcgsuite"
+
+[lib]
+name = "vcgcore"
+crate-type = ["cdylib"]
+
+[dependencies]
+pyo3 = { version = "0.23", features = ["extension-module", "abi3-py310"] }
+numpy = "0.23"
+rayon = "1.10"
+
+[profile.release]
+lto = true
+codegen-units = 1
