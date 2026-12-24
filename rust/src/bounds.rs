@@ -1,9 +1,14 @@
 //! Globale Wellengrenzen Q3, T3 und M3 (`vcgsuite.annotation.global_boundaries`) und das gleitende Perzentil der R-Zacken-Suche.
 use crate::geom::*;
 
+/// Toleranz von Fenstergrenzen und Gleichstaenden [s], wie `vcgsuite._timeaxis.EDGE_S`.
+pub const EDGE_S: f64 = 1e-6;
+/// Erster Abtastpunkt mit t >= x (wie `first_index`).
+pub fn first_index(t: &[f64], x: f64) -> usize { let y = x - EDGE_S; t.partition_point(|&a| a < y) }
+
 const NAN: f64 = f64::NAN;
 
-fn left(t: &[f64], x: f64) -> usize { t.partition_point(|&a| a < x) }
+fn left(t: &[f64], x: f64) -> usize { first_index(t, x) }
 fn ix(t: &[f64], x: f64) -> usize { left(t, x).min(t.len() - 1) }
 
 /// Raumgeschwindigkeit |dV/dt| wie `np.gradient(Vs, axis=0) * fs`.

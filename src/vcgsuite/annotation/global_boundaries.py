@@ -36,7 +36,7 @@ from scipy.ndimage import uniform_filter1d
 
 from .._core import core
 from .._flattest import flattest_starts
-from .._timeaxis import ascending
+from .._timeaxis import ascending, first_index
 
 Q3_ON_G = 0.03      # QRS-Beginn: Raumgeschwindigkeit < g · Maximum über >= 6 ms (rückwärts ab R)
 Q3_OFF_G = 0.05     # QRS-Ende:   Raumgeschwindigkeit < g · Maximum über >= 8 ms (vorwärts ab R)
@@ -46,7 +46,7 @@ P_SIM_MIN = 0.5     # P gilt als bestätigt, wenn der Abschnitt vor dem QRS dem 
 
 
 def _ix(t: np.ndarray, x: float) -> int:
-    return int(np.clip(np.searchsorted(t, x), 0, len(t) - 1))
+    return int(np.clip(first_index(t, x), 0, len(t) - 1))
 
 
 def _baseline(t: np.ndarray, Vs: np.ndarray, cs: np.ndarray, R: float, fs: float) -> np.ndarray:
@@ -142,7 +142,7 @@ def t_off_t3(t, V, r_peaks, fs: float):
         ja = int(np.argmax(r[:z - a + 1]))
         ta = tt[ja]
         lim = min(ta + 0.300, (Rn - 0.100) if Rn is not None else ta + 0.300)
-        seg = r[ja:int(np.searchsorted(tt, lim)) + 1]
+        seg = r[ja:int(first_index(tt, lim)) + 1]
         if len(seg) < 3:
             out.append(np.nan)
             continue
@@ -159,7 +159,7 @@ def t_off_t3(t, V, r_peaks, fs: float):
 
 def _flattest_window(t, V, lo, hi, w=0.035, step=0.005):
     """Beginn des 35-ms-Fensters mit kleinster 3D-Weglänge in [lo, hi] (Schritt 5 ms); NaN, wenn keines passt."""
-    a, z = np.searchsorted(t, lo), np.searchsorted(t, hi + w)          # nur der Ausschnitt um den Suchbereich
+    a, z = first_index(t, lo), first_index(t, hi + w)          # nur der Ausschnitt um den Suchbereich
     return flattest_starts(t[a:z], V[a:z], [np.arange(lo, hi - w + 1e-9, step)], w)[0]
 
 
@@ -189,19 +189,19 @@ def p_wave_m3(t, V, q_on, t_off_prev, fs: float, f: float = M3_F):
     bs = _flattest_window(t, V, b_lo, b_hi)
     if not np.isfinite(bs):
         return nan3
-    i0, i1 = np.searchsorted(t, bs), np.searchsorted(t, bs + 0.035)
+    i0, i1 = first_index(t, bs), first_index(t, bs + 0.035)
     b = V[i0:i1].mean(axis=0)
-    a, z = np.searchsorted(t, lo), np.searchsorted(t, q_on)
+    a, z = first_index(t, lo), first_index(t, q_on)
     n = max(int(round(0.015 * fs)), 1)
     r = np.convolve(np.linalg.norm(V[a:z] - b, axis=1), np.ones(n) / n, mode="same")
     tt = t[a:z]
-    j_hi = np.searchsorted(tt, hi)
+    j_hi = first_index(tt, hi)
     cand = [j for j in range(1, min(j_hi, len(r) - 1)) if r[j] > r[j - 1] and r[j] >= r[j + 1]]
     if not cand:
         return nan3
     jp = max(cand, key=lambda j: r[j])
     thr = f * r[jp]
-    j_off_max = min(np.searchsorted(tt, q_on - 0.010), len(r) - 1)
+    j_off_max = min(first_index(tt, q_on - 0.010), len(r) - 1)
     jon = next((j for j in range(jp - 1, 0, -1) if r[j] <= thr or (r[j] < r[j - 1] and r[j] <= r[j + 1])), 0)
     joff = next((j for j in range(jp + 1, j_off_max) if r[j] <= thr or (r[j] < r[j - 1] and r[j] <= r[j + 1])), j_off_max)
     return tt[jon], tt[jp], tt[joff]
@@ -224,7 +224,7 @@ def p_similarity(t, V, q_on, fs: float) -> np.ndarray:
     for k, q in enumerate(q_on):
         if not np.isfinite(q) or q - a < t[0]:
             continue
-        i = int(np.searchsorted(t, q - a))
+        i = int(first_index(t, q - a))
         if i + n <= len(t):
             keep.append(k)
             segs.append(V[i:i + n] - V[i:i + n].mean(axis=0))

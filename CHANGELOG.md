@@ -56,6 +56,14 @@ mischen. Wer alte Zahlen reproduzieren muss, pinnt die alte Version.
   30 min EASI (2104 Schläge), Merkmale: 8,6 s → 0,15 s (mit Vorzeichen der SVD-Achsen aus LAPACK etwa 0,3 s). Werte gleich bis auf 1e-9
   relativ zum größten Wert der Spalte (Test auf LUDB 157, EASI synthetisch, auch verrauscht und mit fehlenden Marken).
 - `detect_r_turn` sucht das Fenster per `searchsorted` statt mit einer Maske über das ganze Signal (linear statt quadratisch, dieselben Werte).
+- **Fehlerkorrektur, die Zahlen ändert: Ergebnisse hängen nicht mehr vom Zeitnullpunkt und der Länge der Aufnahme ab.** Fensterbreiten wurden
+  als ``int(20 ms / dt)`` bzw. ``round(30 ms / dt)`` gerechnet, mit `dt` als gemessenem Median der Zeitschritte. Bei 200, 250, 500 und 1000 Hz
+  entschied dessen Rundungsfehler (~1e-13 s), ob ein Punkt mehr oder weniger zählt, ebenso bei Fenstergrenzen genau auf einem Abtastpunkt und
+  bei Marken genau zwischen zweien. Zwei echte EASI-Aufnahmen (Long-Term ST Database, je 30 min), nur der Zeitnullpunkt verschoben: T-Ende bei
+  9 bis 10 % der Schläge anders (bis 174 ms), S-Ende bei 14 bis 16 %, über 200 von 250 Merkmalsspalten betroffen; jetzt keine. Zeiten, die sich
+  um höchstens 1 µs unterscheiden, gelten als gleich (`_timeaxis.EDGE_S`). Gegenüber vorher verschiebt sich vor allem `t_S_off` um einen halben
+  Abtastpunkt (rund 90 % der Schläge); Mediane der Merkmale ändern sich kaum (`theta_QT_D` 136,0° → 135,9° bzw. 69,8° → 68,9°), einzelne
+  Schläge stärker (95. Perzentil 10°). Damit entfällt die in 0.4.0 unter „Bekannt“ genannte Rundung auf halben Abtastungen.
 
 ## 0.4.0 (2026-12-10)
 

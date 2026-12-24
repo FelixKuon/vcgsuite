@@ -2,6 +2,7 @@
 //! Definitionen: `vcgsuite.features.loop` (p_wave, qrs_complex, t_wave, vcg_morph, vcg_dir). Python bleibt die Referenz.
 mod bounds;
 mod geom;
+use bounds::{first_index, EDGE_S};
 use geom::*;
 use numpy::{IntoPyArray, PyArray1, PyArray2, PyUntypedArrayMethods, PyReadonlyArray1, PyReadonlyArray2, ndarray::Array2};
 use pyo3::prelude::*;
@@ -19,20 +20,21 @@ impl Rec {
 
 struct Ctx<'a> { t: &'a [f64], v: &'a [V3], dt: f64, dt_fs: f64 }
 impl Ctx<'_> {
-    /// Naechster Abtastpunkt, bei Gleichstand der erste (wie `nearest_index`).
+    /// Naechster Abtastpunkt, bei Gleichstand (bis auf EDGE_S) der erste (wie `nearest_index`).
     fn idx(&self, x: f64) -> usize {
         let (t, n) = (self.t, self.t.len());
         let j = t.partition_point(|&a| a < x);
-        let mut k = if j == 0 { 0 } else if j >= n { n - 1 } else if (t[j - 1] - x).abs() <= (t[j] - x).abs() { j - 1 } else { j };
-        while k > 0 && (t[k - 1] - x).abs() == (t[k] - x).abs() { k -= 1; }
+        let mut k = j.min(n - 1);
+        let best = (t[k] - x).abs().min(if j > 0 { (t[j - 1] - x).abs() } else { f64::INFINITY });
+        while k > 0 && (t[k - 1] - x).abs() <= best + EDGE_S { k -= 1; }
         k
     }
     /// Abtastpunkte mit a <= t <= b.
     fn closed(&self, a: f64, b: f64) -> std::ops::Range<usize> {
-        let i = self.t.partition_point(|&x| x < a);
-        i..self.t.partition_point(|&x| x <= b).max(i)
+        let i = first_index(self.t, a);
+        i..self.t.partition_point(|&x| x <= b + EDGE_S).max(i)
     }
-    fn k(&self, ms: f64) -> usize { (ms / 1000.0 / self.dt).round_ties_even() as usize }
+    fn k(&self, ms: f64) -> usize { ((ms / 1000.0 / self.dt * 1e4).round_ties_even() / 1e4).round_ties_even() as usize }
 }
 
 #[inline] fn seg(v: &[V3], a: usize, b: usize) -> &[V3] { &v[a..b.max(a).min(v.len())] }
@@ -140,13 +142,13 @@ fn loops(c: &Ctx, m: &M, win: Option<(f64, f64, f64)>, o: &mut Rec) {
     }
     let from = |b: V3| if tq.len() >= 3 && ts.len() >= 3 { angle(integral(tq, qt, b), integral(ts, tt, b)) } else { NAN };
     if let Some((a, b, kind)) = win {
-        let base = mean(seg(c.v, c.t.partition_point(|&x| x < a), c.t.partition_point(|&x| x < b)));
+        let base = mean(seg(c.v, first_index(c.t, a), first_index(c.t, b)));
         let th = from(base);
         o.set("theta_QT_D", th);
         o.set("theta_QT_D_kind", if th.is_nan() { NAN } else { kind });
     }
     if m.prev_toff < m.pon - 0.045 {
-        let s = seg(c.v, c.t.partition_point(|&x| x < m.pon - 0.040), c.t.partition_point(|&x| x < m.pon - 0.005));
+        let s = seg(c.v, first_index(c.t, m.pon - 0.040), first_index(c.t, m.pon - 0.005));
         if s.len() >= 3 { o.set("theta_QT_tp", from(mean(s))); }
     }
     if ts.len() >= 4 {

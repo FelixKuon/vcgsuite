@@ -33,7 +33,7 @@ import numpy as np
 import pandas as pd
 
 from .baseline import baseline_d_windows, previous_t_off, _column
-from ..._timeaxis import time_index
+from ..._timeaxis import first_index, time_index
 from ..._compat import trapezoid
 from ._shared import (
     beat_rows, safe, t2idx, loop_area_3d, loop_svd, loop_dipol_norm,
@@ -74,7 +74,7 @@ def _tp_baseline(sig: _Sig, t_pon: float, prev_t_off: float) -> np.ndarray | Non
     """
     if pd.isna(t_pon) or pd.isna(prev_t_off) or not prev_t_off < t_pon - TP_MIN_GAP_S:
         return None
-    seg = sig.xyz[time_index(sig.t, t_pon - TP_WINDOW_S[0], t_pon - TP_WINDOW_S[1], right_closed=False)]
+    seg = sig.xyz[first_index(sig.t, t_pon - TP_WINDOW_S[0]):first_index(sig.t, t_pon - TP_WINDOW_S[1])]
     if len(seg) < TP_MIN_SAMPLES:
         return None
     return seg.mean(axis=0)
@@ -142,7 +142,7 @@ def _compute_t_wave_params(row, sig: _Sig, prev_t_off: float = np.nan, base_win:
     rec['theta_QT_D'] = np.nan
     rec['theta_QT_D_kind'] = np.nan
     if base_win is not None and len(q_xyz) >= 3 and len(t_xyz) >= 3:
-        base_d = sig.xyz[np.searchsorted(sig.t, base_win[0]):np.searchsorted(sig.t, base_win[1])].mean(axis=0)
+        base_d = sig.xyz[first_index(sig.t, base_win[0]):first_index(sig.t, base_win[1])].mean(axis=0)
         e_Qd, e_Td = _integral(q_xyz, tq, base_d), _integral(t_xyz, tv, base_d)
         nqd, ntd = np.linalg.norm(e_Qd), np.linalg.norm(e_Td)
         if nqd > 0 and ntd > 0:

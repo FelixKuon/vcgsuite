@@ -16,6 +16,7 @@ from .baseline import baseline_d_windows, previous_t_off, _column
 from .vcg_morph import _ang
 from ._shared import beat_rows, safe, t2idx, median_dt
 
+from ..._timeaxis import samples
 from ..._compat import trapezoid as _TRAPZ
 TERM_MS = (10, 20, 30, 40, 50, 60)
 TERM_UNIT_MS = (20, 40, 60)
@@ -77,7 +78,7 @@ def _beat(vcg, t, row, b, kind, dt):
     q = vcg[i0:i1 + 1] - b
     if len(q) < 8:
         return rec
-    k = lambda ms: int(round(ms / 1000.0 / dt))
+    k = lambda ms: samples(ms, dt)
     mag = np.linalg.norm(q, axis=1)
     qpk = q[int(np.argmax(mag))]
     az, el = _az_el(qpk)
@@ -208,7 +209,7 @@ def signal_t_end(vcg: np.ndarray, t: np.ndarray, soff: float, toff: float, b: np
     auf ≤ 10 % der T-Spitze fällt; gedeckelt bei `toff` (Bibliotheks-T_off, liegt ~110 ms zu spät) bzw. 450 ms nach S_off. Gleiche Logik wie in `compute_vcg_dir_features`;
     NaN, wenn kein innerer Gipfel gefunden wird."""
     dt = median_dt(t) if dt is None else dt
-    k = lambda ms: int(round(ms / 1000.0 / dt))
+    k = lambda ms: samples(ms, dt)
     if not np.isfinite(soff):
         return np.nan
     j0 = t2idx(soff + 0.060, t)

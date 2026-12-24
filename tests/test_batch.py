@@ -5,7 +5,7 @@ import pandas as pd
 import pytest
 
 from vcgsuite._flattest import flattest_starts
-from vcgsuite._timeaxis import nearest_index
+from vcgsuite._timeaxis import EDGE_S, nearest_index
 from vcgsuite.annotation import annotate_all_beats, annotate_beat_hierarchical, detect_consensus
 from vcgsuite.annotation.annotate import ALL_MARKERS
 from vcgsuite.annotation.batch import Signals, consensus_batch
@@ -71,7 +71,8 @@ def test_median_of_others_equals_delete(n):
     np.testing.assert_array_equal(_median_of_others(S), want)
 
 
-def test_nearest_index_equals_argmin():
+def test_nearest_index_equals_first_within_tolerance():
     t = np.sort(np.random.default_rng(1).integers(0, 50, 300)) / 7.0                     # mit doppelten Zeiten
     for x in np.concatenate([t[::7], np.linspace(-1, 9, 400), (t[1:] + t[:-1])[::5] / 2]):
-        assert nearest_index(x, t) == int(np.argmin(np.abs(t - x)))
+        d = np.abs(t - x)
+        assert nearest_index(x, t) == int(np.flatnonzero(d <= d.min() + EDGE_S)[0])

@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import numpy as np
 
+from ._timeaxis import first_index
+
 _ROWS = 200_000          # so viele Kandidatenfenster höchstens gleichzeitig (Arbeitsspeicher bei langen Aufnahmen)
 
 
@@ -17,7 +19,7 @@ def flattest_starts(t: np.ndarray, V: np.ndarray, starts: list, width: float, mi
     if n_per.sum() == 0:
         return out
     s0 = np.concatenate([np.asarray(s, float) for s in starts])
-    i0, i1 = np.searchsorted(t, s0), np.searchsorted(t, s0 + width)
+    i0, i1 = first_index(t, s0), first_index(t, s0 + width)
     step = np.linalg.norm(np.diff(V, axis=0), axis=1)
     n = i1 - i0
     path = np.full(len(s0), np.inf)

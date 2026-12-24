@@ -9,7 +9,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from .._timeaxis import median_dt
+from .._timeaxis import EDGE_S, median_dt, samples
 from ..kinematics.constants import HIERARCHICAL_STRATEGIES, HIERARCHICAL_WINDOWS, Q_OFF_OFFSET_S
 from ..kinematics.frenet_serret import ensure_spherical, smooth
 
@@ -82,7 +82,7 @@ class _Window:
         if name in ('dA_abs_dt', 'dV_abs_dt', 'dCurvature_dt'):
             return self.grad(self.sm(name[1:-3]))
         if name == 'A_abs_lstd':
-            return _local_std(self.sm('A_abs'), max(1, int(_LOCAL_WINDOW_MS / 1000.0 / self.sig.dt)))
+            return _local_std(self.sm('A_abs'), max(1, samples(_LOCAL_WINDOW_MS, self.sig.dt, truncate=True)))
         if name in ('dtheta_dt_raw', 'dphi_dt_raw'):
             return np.abs(self.grad(np.unwrap(self.raw(name[1:-7]), axis=1)))
         raise KeyError(name)
@@ -102,7 +102,7 @@ def consensus_batch(sig: Signals, anchors: np.ndarray, lo_ms, hi_ms, strategies:
     """`detect_consensus(df, anker, lo_ms, hi_ms, strategies)[0]` für alle Anker. `lo_ms`/`hi_ms`: Zahl oder ein Wert je Anker."""
     anchors = np.asarray(anchors, float)
     out = np.full(len(anchors), np.nan)
-    tlo, thi = anchors + np.asarray(lo_ms) / 1000.0, anchors + np.asarray(hi_ms) / 1000.0
+    tlo, thi = anchors + np.asarray(lo_ms) / 1000.0 - EDGE_S, anchors + np.asarray(hi_ms) / 1000.0 + EDGE_S
     ok = np.isfinite(tlo) & np.isfinite(thi)
     i0 = np.searchsorted(sig.t, np.where(ok, tlo, 0.0), side='left')
     n = np.where(ok, np.searchsorted(sig.t, np.where(ok, thi, 0.0), side='right') - i0, 0)

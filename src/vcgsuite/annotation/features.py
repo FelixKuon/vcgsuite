@@ -7,7 +7,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from .._timeaxis import median_dt, time_rows, values_between
+from .._timeaxis import median_dt, samples, time_rows, values_between
 from ..kinematics.frenet_serret import ensure_spherical, smooth, _local_stat, _rank_norm
 
 
@@ -31,7 +31,7 @@ def extract_features(df: pd.DataFrame, twin: np.ndarray, r_peak_t: float,
     # dt über das ganze Signal und die Zeilen des Fensters: je Fenster aufgerufen, deshalb über `vcgsuite._timeaxis`
     # (derselbe Wert bzw. dieselben Zeilen, aber nicht bei jedem Aufruf über alle Abtastpunkte).
     dt   = median_dt(df['Time'].values)
-    lw   = max(1, int(local_window_ms / 1000.0 / dt))
+    lw   = max(1, samples(local_window_ms, dt, truncate=True))
     sub  = time_rows(df, twin[0], twin[-1]).copy().reset_index(drop=True)
     tsub = sub['Time'].values
 

@@ -3,10 +3,13 @@
 Annotation und Merkmale fragen je Schlag (und je Suchfenster) die Zeitachse des ganzen Signals ab: nächster Abtastpunkt
 (``argmin(|t - x|)``), Zeilen in einem Zeitfenster (Maske über alle Zeilen) und der Median der Zeitschritte. Jede dieser
 Operationen kostet O(n); je Schlag aufgerufen wird die Laufzeit quadratisch in der Aufnahmedauer (bis 0.3.0: 10 min
-EASI etwa 1 min, 20 min etwa 3 min). Die Funktionen hier liefern **dieselben Werte** (gleiche Indizes, gleiche Zeilen,
-gleicher Median bis aufs Bit), nutzen aber, dass die Zeitachse aufsteigend ist: ``searchsorted`` statt Vergleich mit
-allen Werten, und Ergebnisse, die nur von der Zeitachse abhängen, werden je Zeitachse einmal berechnet und gemerkt.
-Ist die Zeitachse nicht aufsteigend oder enthält sie NaN, rechnen sie wie bisher über das ganze Signal.
+EASI etwa 1 min, 20 min etwa 3 min). Die Funktionen hier nutzen, dass die Zeitachse aufsteigend ist: ``searchsorted`` statt
+Vergleich mit allen Werten; was nur von der Zeitachse abhängt, wird je Zeitachse einmal berechnet und gemerkt.
+Ist die Zeitachse nicht aufsteigend oder enthält sie NaN, rechnen sie über das ganze Signal.
+
+**Toleranz (seit 0.5.0).** Zeiten sind Vielfache von 1/fs mit Rundungsfehlern um 1e-12 s, die von Länge und Nullpunkt der Zeitachse abhängen.
+Fenstergrenzen und Marken fallen oft genau auf einen Abtastpunkt oder genau zwischen zwei. Damit dieselben Herzschläge überall dieselben Zahlen
+geben, gelten Zeiten, die sich um höchstens `EDGE_S` unterscheiden, als gleich, und Dauern werden mit `samples` in Abtastpunkte umgerechnet.
 
 Gemerkt wird am speicherbesitzenden Array (Ende der ``.base``-Kette), zusammen mit Adresse, Form, Schrittweite, Datentyp
 sowie erstem und letztem Wert des Ausschnitts. Neue Ansichten derselben Spalte (pandas 3 liefert bei jedem Zugriff
@@ -76,59 +79,59 @@ def median_dt(t: np.ndarray) -> float:
     return _memo(t, 'median_dt', lambda a: float(np.median(np.diff(a))))
 
 
-def nearest_index(t_sec: float, t: np.ndarray) -> int:
-    """Index des nächsten Abtastpunkts: ``int(np.argmin(np.abs(t - t_sec)))``, bei Gleichstand der erste.
+EDGE_S = 1e-6          # Toleranz von Fenstergrenzen: ein Abtastpunkt genau auf der Grenze gehört immer dazu
 
-    Aufsteigende Zeitachse und endliches `t_sec`: ``searchsorted`` und Vergleich der Nachbarn mit derselben Rechnung
-    ``|t - t_sec|`` (gleiches Ergebnis, O(log n)). Sonst ``argmin`` über das ganze Signal."""
+
+def samples(ms: float, dt: float, truncate: bool = False) -> int:
+    """`ms` Millisekunden in Abtastpunkten, unabhängig von Rundungsfehlern in `dt`.
+
+    `dt` ist der Median der Zeitschritte und weicht je nach Länge und Beginn der Aufnahme um bis zu ~1e-11 s vom Sollwert ab. ``int(20 ms / dt)``
+    ergab bei 250 Hz deshalb mal 5, mal 4 Punkte, ``round(30 ms / dt)`` mal 8, mal 7. Hier zählt der auf 1e-4 gerundete Quotient (dann wie
+    bisher: `truncate` abschneiden, sonst runden, halbe zur geraden Zahl)."""
+    q = round(ms / 1000.0 / dt, 4)
+    return int(q) if truncate else int(round(q))
+
+
+def first_index(t: np.ndarray, x):
+    """Index des ersten Abtastpunkts mit ``t >= x`` (Zahl oder Array); ein Punkt höchstens `EDGE_S` davor zählt als gleich."""
+    return np.searchsorted(t, np.asarray(x, float) - EDGE_S)
+
+
+def nearest_index(t_sec: float, t: np.ndarray) -> int:
+    """Index des nächsten Abtastpunkts; bei Gleichstand (Abstände bis auf `EDGE_S` gleich) der erste.
+
+    Gleichstand ist häufig: Der Median einer geraden Zahl von Stimmen liegt oft genau zwischen zwei Abtastpunkten, und ohne Toleranz entschiede
+    das Rundungsrauschen der Zeitachse. Aufsteigende Zeitachse und endliches `t_sec`: ``searchsorted`` (O(log n)), sonst das ganze Signal."""
     a = np.asarray(t)
     n = len(a) if a.ndim == 1 else 0
     if n >= 2 and np.isfinite(t_sec) and ascending(a):
-        j = int(a.searchsorted(t_sec, side='left'))
-        if a.dtype == np.float64:                           # dieselbe Rechnung mit einzelnen Zahlen statt Arrays
-            x, at = float(t_sec), a.item
-            k = 0 if j <= 0 else n - 1 if j >= n else j - 1 if abs(at(j - 1) - x) <= abs(at(j) - x) else j
-            while k > 0 and abs(at(k - 1) - x) == abs(at(k) - x):
-                k -= 1
-            return k
-        if j <= 0:
-            k = 0
-        elif j >= n:
-            k = n - 1
-        else:
-            d = np.abs(a[j - 1:j + 1] - t_sec)
-            k = j - 1 if d[0] <= d[1] else j
-        while k > 0 and np.abs(a[k - 1:k + 1] - t_sec)[0] == np.abs(a[k:k + 1] - t_sec)[0]:
-            k -= 1                                          # gleicher Abstand weiter links: argmin nimmt den ersten
+        x, at = float(t_sec), a.item                        # einzelne Zahlen statt Arrays: schneller
+        j = int(a.searchsorted(x, side='left'))
+        best = min(abs(at(k) - x) for k in (j - 1, j) if 0 <= k < n)
+        k = min(j, n - 1)
+        while k > 0 and abs(at(k - 1) - x) <= best + EDGE_S:
+            k -= 1
         return k
-    return int(np.argmin(np.abs(t - t_sec)))
-
-
-def values_between(t: np.ndarray, t0: float, t1: float) -> np.ndarray:
-    """``t[(t >= t0) & (t <= t1)]``; aufsteigend und endliche Grenzen: per ``searchsorted`` (dieselben Werte)."""
-    if np.isfinite(t0) and np.isfinite(t1) and ascending(t):
-        i0 = int(np.searchsorted(t, t0, side='left'))
-        i1 = int(np.searchsorted(t, t1, side='right'))
-        return t[i0:max(i0, i1)]
-    return t[(t >= t0) & (t <= t1)]
+    d = np.abs(a - t_sec)
+    k = int(np.argmin(d))
+    return k if not np.isfinite(d[k]) else int(np.flatnonzero(d <= d[k] + EDGE_S)[0])
 
 
 def time_index(t: np.ndarray, t0: float, t1: float, right_closed: bool = True):
-    """Index (Slice, sonst Maske) der Abtastpunkte mit ``t0 <= t <= t1`` (``right_closed=False``: ``< t1``), dieselben wie in `time_rows`."""
+    """Index (Slice, sonst Maske) der Abtastpunkte mit ``t0 <= t <= t1`` (``right_closed=False``: ``< t1``), Grenzen mit Toleranz `EDGE_S`."""
+    a, b = t0 - EDGE_S, t1 + (EDGE_S if right_closed else -EDGE_S)
     if np.isfinite(t0) and np.isfinite(t1) and ascending(t):
-        i0 = int(t.searchsorted(t0, side='left'))
-        return slice(i0, max(i0, int(t.searchsorted(t1, side='right' if right_closed else 'left'))))
-    return (t >= t0) & ((t <= t1) if right_closed else (t < t1))
+        i0 = int(t.searchsorted(a, side='left'))
+        return slice(i0, max(i0, int(t.searchsorted(b, side='right' if right_closed else 'left'))))
+    return (t >= a) & ((t <= b) if right_closed else (t < b))
+
+
+def values_between(t: np.ndarray, t0: float, t1: float) -> np.ndarray:
+    """Abtastzeiten in ``[t0, t1]``, siehe `time_index`."""
+    return t[time_index(t, t0, t1)]
 
 
 def time_rows(df: pd.DataFrame, t0: float, t1: float, right_closed: bool = True) -> pd.DataFrame:
-    """Zeilen mit ``t0 <= Time <= t1`` (``right_closed=False``: ``< t1``) in Originalreihenfolge: dieselben Zeilen wie
-    die Maske ``(df.Time >= t0) & (df.Time <= t1)``. Aufsteigende Zeit und endliche Grenzen: per ``searchsorted``
-    (``df.iloc``), sonst die Maske."""
-    t = df['Time'].to_numpy()
-    if np.isfinite(t0) and np.isfinite(t1) and ascending(t):
-        i0 = int(np.searchsorted(t, t0, side='left'))
-        i1 = int(np.searchsorted(t, t1, side='right' if right_closed else 'left'))
-        return df.iloc[i0:max(i0, i1)]
-    tt = df['Time']
-    return df[(tt >= t0) & ((tt <= t1) if right_closed else (tt < t1))]
+    """Zeilen mit ``t0 <= Time <= t1`` (``right_closed=False``: ``< t1``) in Originalreihenfolge, siehe `time_index`."""
+    i = time_index(df['Time'].to_numpy(), t0, t1, right_closed)
+    return df.iloc[i] if isinstance(i, slice) else df[i]

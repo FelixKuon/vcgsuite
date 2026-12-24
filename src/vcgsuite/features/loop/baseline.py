@@ -24,7 +24,7 @@ import pandas as pd
 
 from ._shared import time_rows
 from ..._flattest import flattest_starts
-from ..._timeaxis import ascending
+from ..._timeaxis import ascending, first_index
 
 D_WIN_S = 0.035        # Fensterlänge
 D_STEP_S = 0.005       # Schrittweite der Suche
@@ -85,7 +85,7 @@ def baseline_d_window(df_sig: pd.DataFrame, t_qon: float, prev_t_off: float,
     if np.isfinite(pk) and pk - D2_BEFORE_PPEAK_S - (prev_t_off + D2_AFTER_TOFF_S) >= D_WIN_S:
         best, bs = np.inf, np.nan
         for s0 in np.arange(prev_t_off + D2_AFTER_TOFF_S, pk - D2_BEFORE_PPEAK_S - D_WIN_S + 1e-9, D_STEP_S):
-            i0, i1 = np.searchsorted(t, s0), np.searchsorted(t, s0 + D_WIN_S)
+            i0, i1 = first_index(t, s0), first_index(t, s0 + D_WIN_S)
             if i1 - i0 < D_MIN_SAMPLES:
                 continue
             length = np.linalg.norm(np.diff(V[i0:i1], axis=0), axis=1).sum()
@@ -96,7 +96,7 @@ def baseline_d_window(df_sig: pd.DataFrame, t_qon: float, prev_t_off: float,
     cands.append((1, prev_t_off + D1_AFTER_TOFF_S[0], prev_t_off + D1_AFTER_TOFF_S[1]))
     for kind, s0, s1 in cands:
         if s1 < t_qon:
-            i0, i1 = np.searchsorted(t, s0), np.searchsorted(t, s1)
+            i0, i1 = first_index(t, s0), first_index(t, s1)
             if i1 - i0 >= D_MIN_SAMPLES:
                 return float(s0), float(s1), kind
     return None
@@ -110,7 +110,7 @@ def baseline_d(df_sig: pd.DataFrame, t_qon: float, prev_t_off: float,
         return None, None
     df_sig = _local(df_sig, t_qon, prev_t_off)
     t = df_sig['Time'].to_numpy()
-    i0, i1 = np.searchsorted(t, w[0]), np.searchsorted(t, w[1])
+    i0, i1 = first_index(t, w[0]), first_index(t, w[1])
     return df_sig[['X', 'Y', 'Z']].to_numpy()[i0:i1].mean(axis=0), w[2]
 
 
@@ -139,7 +139,7 @@ def baseline_d_windows(df_sig: pd.DataFrame, t_qon, prev_t_off) -> list:
         cands = [(2, best[i], best[i] + D_WIN_S)] if np.isfinite(best[i]) else []
         cands.append((1, p[i] + D1_AFTER_TOFF_S[0], p[i] + D1_AFTER_TOFF_S[1]))
         for kind, s0, s1 in cands:
-            if s1 < q[i] and t.searchsorted(s1) - t.searchsorted(s0) >= D_MIN_SAMPLES:
+            if s1 < q[i] and first_index(t, s1) - first_index(t, s0) >= D_MIN_SAMPLES:
                 out[i] = (float(s0), float(s1), kind)
                 break
     return out

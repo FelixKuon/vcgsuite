@@ -24,6 +24,7 @@ import pandas as pd
 from .baseline import baseline_d_windows, previous_t_off, _column
 from ._shared import beat_rows, safe, t2idx, loop_svd, median_dt
 
+from ..._timeaxis import samples
 from ..._compat import trapezoid as _TRAPZ
 INIT_MS = (20, 30, 40)
 TERM_MS = (20, 40)
@@ -68,7 +69,7 @@ def morph_from_arrays(vcg: np.ndarray, t_vcg: np.ndarray, t_qon: float, t_soff: 
     if len(qrs) < 8:
         return rec
     dt = median_dt(t_vcg)                                  # je Zeitachse einmal berechnet (gleicher Wert)
-    k = lambda ms: int(round(ms / 1000.0 / dt))
+    k = lambda ms: samples(ms, dt)
 
     # ── grundlinienfreie Merkmale (Auslenkungen innerhalb des QRS, Fläche, Geschwindigkeit) ─────────────────
     for ms in INIT_MS:
