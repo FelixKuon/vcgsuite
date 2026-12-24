@@ -1,5 +1,10 @@
 """`loop_table`: Rust-Kern (`vcgcore`, optional) gegen die Python-Funktionen, und Spalten gegen die Einzelfunktionen."""
 
+import re
+import sys
+import types
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -7,7 +12,7 @@ import pytest
 import vcgsuite as ecg
 from test_regression import _ludb_csv, _synth_easi_csv
 from vcgsuite.features.loop import compute_vcg_dir_features, compute_vcg_morph_features, geometry_frame, loop_table
-from vcgsuite._core import core
+from vcgsuite._core import CORE_VERSION, core
 from vcgsuite.annotation import add_global_boundaries, global_boundaries
 from vcgsuite.features.loop.table import MARKS
 
@@ -80,3 +85,22 @@ def test_python_table_equals_single_functions(chain):
 def test_engine_is_checked(chain):
     with pytest.raises(ValueError):
         loop_table(*chain, engine="c")
+
+
+def test_versions_match():
+    """Kern, Extra `rust` und `CORE_VERSION` gehören zusammen."""
+    root = Path(__file__).resolve().parents[1]
+    assert re.search(r'^version = "(.+)"', (root / "rust" / "Cargo.toml").read_text(encoding="utf-8"), re.M)[1] == CORE_VERSION
+    assert f'"vcgcore=={CORE_VERSION}"' in (root / "pyproject.toml").read_text(encoding="utf-8")
+
+
+def test_wrong_or_disabled_core_is_not_used(monkeypatch):
+    monkeypatch.delenv("VCGSUITE_NO_RUST", raising=False)
+    monkeypatch.setitem(sys.modules, "vcgcore", types.SimpleNamespace(__version__="0.0.1"))
+    with pytest.warns(RuntimeWarning, match="passt nicht"):
+        assert core() is None
+    good = types.SimpleNamespace(__version__=CORE_VERSION)
+    monkeypatch.setitem(sys.modules, "vcgcore", good)
+    assert core() is good
+    monkeypatch.setenv("VCGSUITE_NO_RUST", "1")
+    assert core() is None

@@ -387,7 +387,7 @@ fn loop_table<'py>(py: Python<'py>, t: PyReadonlyArray1<'py, f64>, xyz: PyReadon
              prev_toff: if i > 0 { mk[[i - 1, 8]] } else { NAN } },
          ba[[i, 0]].is_finite().then(|| (ba[[i, 0]], ba[[i, 1]], ba[[i, 2]])))
     }).collect();
-    let (names, out) = py.allow_threads(|| {
+    let (names, out) = py.detach(|| {
         let c = Ctx { t: &t, v: &v, dt, dt_fs: 1.0 / fs };
         let recs: Vec<Rec> = rows.par_iter().map(|(m, win)| {
             let mut o = Rec { v: Vec::with_capacity(256), qpk: None, tpk: None };
@@ -427,7 +427,7 @@ fn qrs_t_bounds<'py>(py: Python<'py>, t: PyReadonlyArray1<'py, f64>, q3_xyz: PyR
         return Err(pyo3::exceptions::PyValueError::new_err("Formen passen nicht zusammen"));
     }
     let (vq, vt) = (points(&q3_xyz), points(&t3_xyz));
-    let rows: Vec<[f64; 3]> = py.allow_threads(|| {
+    let rows: Vec<[f64; 3]> = py.detach(|| {
         let s = bounds::speed(&vq, fs);
         let mut cs = vec![0.0; t.len()];
         for i in 1..t.len() { cs[i] = cs[i - 1] + norm(sub(vt[i], vt[i - 1])); }
@@ -448,7 +448,7 @@ fn p_bounds<'py>(py: Python<'py>, t: PyReadonlyArray1<'py, f64>, xyz: PyReadonly
     let (t, q, p) = (t.as_array().to_vec(), q_on.as_array().to_vec(), t_off_prev.as_array().to_vec());
     if xyz.shape() != [t.len(), 3] || q.len() != p.len() { return Err(pyo3::exceptions::PyValueError::new_err("Formen passen nicht zusammen")); }
     let v = points(&xyz);
-    let rows: Vec<[f64; 3]> = py.allow_threads(|| q.par_iter().zip(&p).map(|(&q, &p)| bounds::m3(&t, &v, q, p, fs, f)).collect());
+    let rows: Vec<[f64; 3]> = py.detach(|| q.par_iter().zip(&p).map(|(&q, &p)| bounds::m3(&t, &v, q, p, fs, f)).collect());
     Ok(Array2::from_shape_fn((rows.len(), 3), |(i, j)| rows[i][j]).into_pyarray(py))
 }
 
@@ -457,11 +457,12 @@ fn p_bounds<'py>(py: Python<'py>, t: PyReadonlyArray1<'py, f64>, xyz: PyReadonly
 fn rolling_quantile<'py>(py: Python<'py>, x: PyReadonlyArray1<'py, f64>, w: usize, q: f64) -> PyResult<Bound<'py, PyArray1<f64>>> {
     let x = x.as_array().to_vec();
     if w == 0 || !(0.0..=1.0).contains(&q) || x.iter().any(|a| a.is_nan()) { return Err(pyo3::exceptions::PyValueError::new_err("w > 0, 0 <= q <= 1, kein NaN")); }
-    Ok(py.allow_threads(|| bounds::rolling_quantile(&x, w, q)).into_pyarray(py))
+    Ok(py.detach(|| bounds::rolling_quantile(&x, w, q)).into_pyarray(py))
 }
 
 #[pymodule]
 fn vcgcore(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    m.add("__version__", env!("CARGO_PKG_VERSION"))?;
     m.add_function(wrap_pyfunction!(loop_table, m)?)?;
     m.add_function(wrap_pyfunction!(qrs_t_bounds, m)?)?;
     m.add_function(wrap_pyfunction!(p_bounds, m)?)?;

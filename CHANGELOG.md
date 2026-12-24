@@ -50,8 +50,9 @@ mischen. Wer alte Zahlen reproduzieren muss, pinnt die alte Version.
 - `detect_consensus` und `annotate_beat_hierarchical` bleiben als einfache Einzelrechnung, `tests/test_batch.py` prüft die Stapelrechnung dagegen.
   Die Stimmen je Marker stehen jetzt in `kinematics.constants.HIERARCHICAL_STRATEGIES`.
 
-- **Optionaler Rust-Kern `vcgcore`** (`rust/`, `pip install ./rust`): `loop_table` rechnet alle P-, QRS-, T-, `VM_*`- und `VD_*`-Merkmale in
-  einem Aufruf, dazu globale Wellengrenzen und das gleitende Perzentil von `detect_r_peaks`. Ohne den Kern rechnet Python wie bisher.
+- **Optionaler Rust-Kern `vcgcore`** (`pip install "vcgsuite[rust]"`, Quelltext in `rust/`; fertige Pakete für Linux, macOS und Windows):
+  `loop_table` rechnet alle P-, QRS-, T-, `VM_*`- und `VD_*`-Merkmale in einem Aufruf, dazu globale Wellengrenzen und das gleitende Perzentil von `detect_r_peaks`. Ohne den Kern
+  oder bei anderer Kern-Version rechnet Python wie bisher; `VCGSUITE_NO_RUST=1` schaltet ihn ab.
   30 min EASI (2104 Schläge), Merkmale: 8,6 s → 0,15 s (mit Vorzeichen der SVD-Achsen aus LAPACK etwa 0,3 s). Werte gleich bis auf 1e-9
   relativ zum größten Wert der Spalte (Test auf LUDB 157, EASI synthetisch, auch verrauscht und mit fehlenden Marken).
 - `detect_r_turn` sucht das Fenster per `searchsorted` statt mit einer Maske über das ganze Signal (linear statt quadratisch, dieselben Werte).

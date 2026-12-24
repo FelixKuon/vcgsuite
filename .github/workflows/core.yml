@@ -1,0 +1,81 @@
+# Rust-Kern vcgcore: je Plattform ein Wheel (abi3, gilt für alle Python-Versionen ab 3.10) bauen und gegen die Python-Referenz prüfen.
+# Läuft bei Änderungen am Kern oder an den Python-Vorlagen, auf Knopfdruck und als Teil von publish.yml.
+name: core
+
+on:
+  workflow_call:
+  workflow_dispatch:
+  push:
+    paths:
+      - "rust/**"
+      - "src/vcgsuite/_core.py"
+      - "src/vcgsuite/features/loop/**"
+      - "src/vcgsuite/annotation/global_boundaries.py"
+      - "tests/test_table.py"
+      - ".github/workflows/core.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  wheel:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: linux-x86_64, os: ubuntu-24.04 }
+          - { name: linux-aarch64, os: ubuntu-24.04-arm }
+          - { name: macos-arm64, os: macos-15 }
+          - { name: macos-x86_64, os: macos-15-intel }
+          - { name: windows-x64, os: windows-latest }
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Wheel bauen
+        uses: PyO3/maturin-action@v1
+        with:
+          working-directory: rust
+          args: --release --locked --out ../wheels
+          manylinux: "2014"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: |
+            3.10
+            3.14
+
+      # vcgcore steht vor dem ersten Release nicht auf PyPI: Wheel und vcgsuite einzeln installieren, nicht über das Extra `rust`
+      - name: Kern gegen Python prüfen (3.10 und 3.14)
+        shell: bash
+        run: |
+          for v in 3.10 3.14; do
+            python$v -m venv venv-$v
+            py=venv-$v/bin/python; [ -x "$py" ] || py=venv-$v/Scripts/python
+            "$py" -m pip install -q --upgrade pip
+            "$py" -m pip install -q wheels/*.whl -e ".[dev]"
+            "$py" -c "import sys; from vcgsuite._core import core; assert core() is not None; print(sys.version)"
+            "$py" -m pytest -q tests/test_table.py tests/test_detection.py tests/test_global_boundaries.py tests/test_loop_features.py
+          done
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vcgcore-${{ matrix.name }}
+          path: wheels/*.whl
+          if-no-files-found: error
+
+  sdist:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: PyO3/maturin-action@v1
+        with:
+          working-directory: rust
+          command: sdist
+          args: --out ../wheels
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vcgcore-sdist
+          path: wheels/*.tar.gz
+          if-no-files-found: error

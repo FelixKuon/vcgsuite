@@ -41,6 +41,10 @@ zapline = [
     # use_zapline=False setzen. meegkit lädt scikit-learn, pyriemann, statsmodels und matplotlib nach.
     "meegkit>=0.1.6",
 ]
+rust = [
+    # Rechenkern für die Merkmale je Schlag (`rust/`), genau diese Version (siehe `vcgsuite._core`); ohne ihn rechnet Python
+    "vcgcore==0.5.0",
+]
 viz = [
     "plotly>=5.15",
 ]

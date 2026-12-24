@@ -24,6 +24,9 @@ ein installierbares, testbares Python-Paket.
 pip install -e ".[zapline,viz,dev]"
 ```
 
+- `rust` — Rechenkern `vcgcore`: Merkmale je Schlag (`loop_table`), globale Wellengrenzen und R-Zacken-Schwelle deutlich schneller, dieselben
+  Werte bis auf Rundung. Ohne ihn rechnet Python. Ab 0.5.0 von PyPI: `pip install "vcgsuite[rust,zapline]"`; aus dem Quelltext:
+  `pip install ./rust` (braucht Rust).
 - `zapline` — meegkit für die Netzfrequenz-Entfernung (ZapLine), die `load_and_process`, `filter_pipeline` und
   `filter_pipeline_dual` standardmäßig ausführen (`use_zapline=True`). Ohne dieses Extra dort `use_zapline=False`
   setzen; alles andere (FIR-Filter, VCG-Transformation, Annotation, Merkmale, HRV) braucht meegkit nicht. Seit 0.3.0
