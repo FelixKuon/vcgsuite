@@ -192,8 +192,9 @@ class LongRecording:
             if len(frame) != len(core):
                 raise ValueError("Jede Tabelle braucht genau eine Zeile je Schlag des Blocks.")
             frame = frame[core].copy()
-            for c in [c for c in frame.columns if c.startswith("t_")]:      # Zeitpunkte: Block -> Aufnahme
-                frame[c] = frame[c] + start
+            # Zeitpunkte: Block -> Aufnahme; auf 1 ns gerundet treffen Marken auf Abtastpunkten genau die Werte von `window(...)["Time"]`
+            for c in [c for c in frame.columns if c.startswith("t_")]:
+                frame[c] = (frame[c] + start).round(9)
             out.append(frame)
         return out, None
 
