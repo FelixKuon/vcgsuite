@@ -15,21 +15,23 @@ ein installierbares, testbares Python-Paket.
 
 <p align="center"><em>Neun Herzschläge derselben Aufnahme, automatisch erkannt und übereinandergelegt — siehe <a href="examples/notebooks/00_showcase.ipynb"><code>00_showcase.ipynb</code></a> (läuft ohne eigene Daten, LUDB-Beispiel liegt bei).</em></p>
 
+> **Wichtig:** Bis Version 0.4.0 hatten die Matrizen für die VCG-Transformation falsche Vorzeichen (12 Kanäle und EASI). Mit 0.5.0 korrigiert,
+> Ergebnisse sind nicht vergleichbar, siehe [CHANGELOG](CHANGELOG.md).
+
 ## Installation
 
 ```bash
-pip install -e ".[zapline,viz,dev]"
+pip install -e ".[viz,dev]"
 ```
 
-- `zapline` — meegkit für die Netzfrequenz-Entfernung (ZapLine), die `load_and_process`, `filter_pipeline` und
-  `filter_pipeline_dual` standardmäßig ausführen (`use_zapline=True`). Ohne dieses Extra dort `use_zapline=False`
-  setzen; alles andere (FIR-Filter, VCG-Transformation, Annotation, Merkmale, HRV) braucht meegkit nicht. Seit 0.3.0
-  optional, weil meegkit scikit-learn, pyriemann, statsmodels und matplotlib nachlädt.
+- `rust` — Rechenkern `vcgcore`: Merkmale je Schlag (`loop_table`), globale Wellengrenzen und R-Zacken-Schwelle deutlich schneller, dieselben
+  Werte bis auf Rundung. Ohne ihn rechnet Python. Ab 0.5.0 von PyPI: `pip install "vcgsuite[rust]"`; aus dem Quelltext:
+  `pip install ./rust` (braucht Rust).
 - `viz` — Plotly für die Visualisierungsmodule (`vcgsuite.viz`)
 - `dev` — pytest für die Test-Suite
 
 Läuft mit Python 3.10 bis 3.14, numpy 1.26 bis 2.x, pandas 2.2 bis 3.x und scipy ab 1.13, unter Windows, macOS und
-Linux (CI-Matrix in `.github/workflows/tests.yml`). `import vcgsuite` lädt weder meegkit noch matplotlib oder plotly.
+Linux (CI-Matrix in `.github/workflows/tests.yml`). `import vcgsuite` lädt weder matplotlib noch plotly.
 
 ## Schnellstart
 
@@ -59,7 +61,7 @@ print(resp.rpm, resp.used, resp.agree, resp.hr_ok)   # siehe docs/atemfrequenz.m
 | Modul | Inhalt |
 |---|---|
 | `vcgsuite.io` | Laden von EASI- und 12-Kanal-Rohdaten (`load_easi`, `load_ecg12`) |
-| `vcgsuite.preprocessing` | ZapLine (Netzfrequenz) + FIR-Filterpipeline; Zwei-Signal-Filter (`filter_pipeline_dual`: Annotation 1.5 Hz, Geometrie 0.5 Hz) |
+| `vcgsuite.preprocessing` | Netzbrummen abziehen (`remove_mains`, wahlweise `zapline`) + FIR-Filterpipeline; Zwei-Signal-Filter (`filter_pipeline_dual`: Annotation 1.5 Hz, Geometrie 0.5 Hz) |
 | `vcgsuite.transform` | EASI→Frank-XYZ und 12-Kanal→Frank-XYZ (IDT/KORS/QLSV/PLSV) |
 | `vcgsuite.pipeline` | Ende-zu-Ende-Orchestrator (`load_and_process`) |
 | `vcgsuite.kinematics` | Frenet-Serret-Kinematik (Geschwindigkeit, Krümmung, Torsion) |
@@ -82,7 +84,7 @@ In `examples/notebooks/`:
 1. [`01_load_filter_annotate_visualize.ipynb`](examples/notebooks/01_load_filter_annotate_visualize.ipynb) — ausführlicher, gegen eine eigene Aufnahme (`sample_data/`, lokal, nicht versioniert): Laden, Filtern, VCG-Transformation, Kinematik, R-Peak-Erkennung, Beat-Annotation, 2D-/3D-Visualisierung
 2. [`02_feature_extraction.ipynb`](examples/notebooks/02_feature_extraction.ipynb) — P-/QRS-/T-Loop-Features, HRV-Kennwerte, EDR
 
-Zum Ausführen: `pip install -e ".[zapline,viz,notebooks]"`, dann
+Zum Ausführen: `pip install -e ".[viz,notebooks]"`, dann
 `jupyter lab examples/notebooks/`. Pfad zur Beispieldatei ggf. in der
 jeweils ersten Code-Zelle anpassen.
 
@@ -105,20 +107,36 @@ Algorithmus (gepoolte Konsens-GT-Bewertung, Lead-Spread-vs-Detektionsfehler-
 Korrelation) — eine offene, noch nicht abschließend geklärte Hypothese, hier
 als Zwischenstand dokumentiert.
 
-Zum Ausführen: `pip install -e ".[zapline,viz,notebooks,validation]"` — die
+Zum Ausführen: `pip install -e ".[viz,notebooks,validation]"` — die
 `validation`-Gruppe installiert `wfdb` (PhysioNet-Rohdaten), `scikit-learn`/
 `joblib` (RF-Hybrid-Teil). Erwartet die LUDB-Rohdaten lokal unter
 `<Projektordner>/lobachevsky-university-electrocardiography-database-1.0.1/`
 (wie `sample_data/` nicht versioniert), gemeinsame Hilfsfunktionen in
-[`notebooks/ludb_common.py`](notebooks/ludb_common.py).
+[`notebooks/ludb_common.py`](notebooks/ludb_common.py). Die gespeicherten
+Ausgaben beider Notebooks stammen aus älteren Versionen mit ZapLine; der Vergleich mit
+`remove_mains` steht in [`docs/netzbrumm.md`](docs/netzbrumm.md#wellengrenzen-gegen-ludb).
 
 ## Ausführliche Dokumentation
 
 - [`docs/vcg_analysis_pipeline.md`](docs/vcg_analysis_pipeline.md) — Laden, Filtern, VCG-Transformation
+- [`docs/netzbrumm.md`](docs/netzbrumm.md) — Netzbrummen: `remove_mains`, Vergleich der Verfahren und warum ZapLine nicht mehr Standard ist
 - [`docs/vcg_beat_annotation.md`](docs/vcg_beat_annotation.md) — Frenet-Serret-Beat-Annotation, Fenstergrenzen
 - [`docs/global_delineation.md`](docs/global_delineation.md) — globale Wellengrenzen Q3/T3/M3: Prinzip und Validierung
 - [`docs/atemfrequenz.md`](docs/atemfrequenz.md) — Atemfrequenz: Suchbereich nach Herzfrequenz, Kombination (CCA), Bestätigung, Prüfung — mit Begründung und Belegen
 - [`CHANGELOG.md`](CHANGELOG.md) — Änderungen je Version
+
+## Lange Aufnahmen (24-Stunden-EKG)
+
+```python
+from vcgsuite import LongRecording
+
+rec = LongRecording.from_file("holter.txt", mode="easi", fs=250)
+beats = rec.analyze(workers=3)          # beats.annotations, beats.rotation, beats.table: eine Zeile je Schlag
+df = rec.window(3600, 3660)             # Signalausschnitt wie df_analysis
+```
+
+Gerechnet wird in Blöcken mit Rand; im Speicher bleiben nur die Tabellen, das Rohsignal liegt in einer temporären Datei. 24 h EASI brauchen etwa
+eine Minute und 1,5 GB. Einzelheiten und was sich gegenüber der Rechnung am Stück unterscheidet: `vcgsuite.long`.
 
 ## Herkunft & bekannte Einschränkungen
 
@@ -158,19 +176,15 @@ Bekannte, bewusst nicht aufgelöste Einschränkungen:
 - `VM_*`/`VD_*` (Präfixe der zeitaufgelösten VCG-Merkmale) hängen an der
   Grundlinie D; ohne gültiges Fenster (z. B. bei hoher Herzfrequenz) bleiben
   die Spalten NaN.
-- `VM_*`/`VD_*` rechnen Fensterlängen als `round(ms / 1000 / dt)` mit `dt` = Median der Zeitschritte. Bei 250 Hz
-  liegen 10, 30 und 50 ms genau auf halben Abtastpunkten (2,5 / 7,5 / 12,5); ob auf- oder abgerundet wird, hängt dann
-  an der letzten Stelle von `dt`. Betroffen: `VM_init30_mag`, `VD_term10/30/50_*`, `VD_term_speed_ratio`. Wer eine
-  Aufnahme in Stücken rechnet, kann dort andere Werte bekommen als auf dem Ganzen; seit 0.4.0 ist das Rechnen in
-  Stücken für die Laufzeit nicht mehr nötig. Eine feste Rundungsregel (Abtastpunkte aus `fs`) würde Zahlen ändern
-  und ist deshalb offen.
+- Bei 250 Hz liegen 10, 30 und 50 ms genau auf halben Abtastpunkten (2,5 / 7,5 / 12,5); gerundet wird zur geraden Zahl (2 / 8 / 12). Bis
+  0.4.0 hing das vom Rundungsfehler der Zeitachse ab, siehe CHANGELOG 0.5.0.
 - `compute_rsa_hf_power` lieferte bis Version 0.1.0 ln(s²) statt ln(ms²)
   (Offset −13.82); behoben.
 
 ## Tests
 
 ```bash
-pip install -e ".[dev,zapline]"
+pip install -e ".[dev]"
 pytest
 ```
 

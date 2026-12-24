@@ -21,3 +21,25 @@ rauschrobust; Regel nur am F1-Sicherheitsnetz verfehlt (2.5 % fehlende Beginne).
 98 % der P-Wellen gefunden; auf PTB-XL PR-AUC für AV-Block 1. Grades 0.75 → 0.85. Abstände zur globalen Grenze hängen an der Referenzregel
 (Q3 0 bis −13 ms, T3 −4 bis −18 ms). Mit nur zwei Ableitungen paarabhängig. Parameter an LUDB (500 Hz, überwiegend
 Sinusrhythmus) gewählt; andere Abtastraten und Rhythmen nicht validiert. Nicht gefunden = NaN, kein Rückfall auf die Bibliothek.
+
+## M3 für die P-Merkmale verwenden
+
+```python
+from vcgsuite.annotation import add_global_boundaries, use_m3_p_wave
+df_beats = add_global_boundaries(df_beats, df_analysis)
+df_beats = use_m3_p_wave(df_beats)                            # M3 statt der festen Fenster
+# df_beats = use_m3_p_wave(df_beats, require_confirmed=True)  # zusätzlich: P muss sich von Schlag zu Schlag wiederholen
+```
+
+`P_sim_m3` vergleicht den Abschnitt [Q_on − 250, Q_on − 35] ms jedes Schlags mit dem Median der übrigen Schläge (Kosinus-Ähnlichkeit in 3D,
+mindestens vier Schläge). `P_confirmed_m3` heißt: M3 findet ein P **und** die Ähnlichkeit ist ≥ 0.5. Anteil der Schläge auf PTB-XL
+(Folds 6–10, einmal ausgewertet, 95-%-Intervall über Aufnahmen):
+
+| Gruppe | Aufnahmen | Standard | M3 | bestätigt |
+|---|---|---|---|---|
+| Sinusrhythmus | 400 | 98.7 % | 96.7 % | 92.4 % [91.3, 93.3] |
+| AV-Block 1. Grades | 284 | 98.9 % | 91.1 % | 84.8 % [82.0, 87.4] |
+| Vorhofflimmern | 400 | 99.1 % | 86.2 % | 28.7 % [26.3, 31.2] |
+| Vorhofflattern | 19 | 97.5 % | 57.4 % | 48.2 % [32.8, 65.1] |
+
+Vorab-Regel nicht erfüllt (AV-Block verlangte eine Untergrenze ≥ 83 %). Anders als M3 selbst ist die Ähnlichkeit nur annähernd drehinvariant.

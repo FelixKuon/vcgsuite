@@ -82,3 +82,37 @@ def test_add_global_boundaries_is_additive(df_annotations, df_analysis):
     assert (ok["t_Q_on_q3"] < ok["t_R_peak+"]).all()
     assert (ok["t_R_peak+"] < ok["t_S_off_q3"]).all()
     assert (ok["t_S_off_q3"] < ok["t_T_off_t3"]).all()
+
+
+# ── P bestätigt und M3 als P-Grenzen ──────────────────────────────────────
+
+def test_p_similarity_high_for_repeating_p_low_for_random(synthetic):
+    from vcgsuite.annotation import p_similarity
+    t, V, R = synthetic
+    q = qrs_bounds_q3(t, V, R, FS)[:, 0]
+    c = p_similarity(t, V, q, FS)
+    assert np.nanmin(c) > 0.95
+    rng = np.random.default_rng(1)                                   # unregelmäßige Wellen statt P, für jeden Schlag andere
+    W = V.copy()
+    for r in R:
+        i = (t > r - 0.32) & (t < r - 0.06)
+        W[i] = sum(rng.normal(0, 0.1, 3) * np.sin(2 * np.pi * f * t[i] + rng.uniform(0, 6.28))[:, None] for f in (5.0, 6.5, 8.0))
+    assert np.nanmedian(p_similarity(t, W, q, FS)) < 0.5
+    Q, _ = np.linalg.qr(rng.normal(size=(3, 3)))
+    np.testing.assert_allclose(p_similarity(t, V @ Q.T, q, FS), c, atol=0.01)   # Median je Achse: nur annähernd drehinvariant
+    assert np.isnan(p_similarity(t, V, q[:3], FS)).all()             # unter vier Schlägen keine Aussage
+
+
+def test_use_m3_p_wave_replaces_and_keeps_old_values():
+    import pandas as pd
+    from vcgsuite.annotation import use_m3_p_wave
+    df = pd.DataFrame({"t_P_on": [1.0, 2.0, 3.0], "t_P_peak": [1.1, 2.1, 3.1], "t_P_off": [1.2, 2.2, 3.2],
+                       "t_P_on_m3": [0.9, np.nan, 2.9], "t_P_peak_m3": [1.0, np.nan, 3.0], "t_P_off_m3": [1.1, np.nan, 3.1],
+                       "P_confirmed_m3": [True, False, False]})
+    out = use_m3_p_wave(df)
+    assert out.t_P_on.tolist()[0] == 0.9 and np.isnan(out.t_P_on[1]) and out.t_P_on[2] == 2.9
+    assert out.t_P_on_lib.tolist() == [1.0, 2.0, 3.0] and df.t_P_on.tolist() == [1.0, 2.0, 3.0]
+    strict = use_m3_p_wave(out, require_confirmed=True)
+    assert np.isnan(strict.t_P_peak[2]) and strict.t_P_peak_lib.tolist() == [1.1, 2.1, 3.1]
+    with pytest.raises(ValueError, match="add_global_boundaries"):
+        use_m3_p_wave(df[["t_P_on", "t_P_peak", "t_P_off"]])

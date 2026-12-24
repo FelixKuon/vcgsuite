@@ -1,6 +1,6 @@
 """Optionale globale Wellengrenzen auf dem 3D-VCG: QRS-Beginn/-Ende (Q3) und T-Ende (T3).
 
-Beide Verfahren nutzen nur Vektorbeträge und 3D-Weglängen und sind damit rotationsinvariant: eine Drehung der Herzachse
+Q3, T3 und M3 nutzen nur Vektorbeträge und 3D-Weglängen und sind damit rotationsinvariant: eine Drehung der Herzachse
 (Atmung, Elektrodenlage) ändert keinen Zeitpunkt. Sie ergänzen die hierarchische Annotation um neue Spalten und verändern
 keine bestehende; der Standard der Bibliothek bleibt unverändert.
 
@@ -19,7 +19,7 @@ Validierung auf LUDB (500 Hz, 0.5-Hz-Geometriesignal, Entwicklung gerade / Test 
   vorigem T-Ende und QRS-Beginn); P-Spitze = höchstes inneres Maximum, Beginn/Ende = Schwelle 0.10 · Spitze oder erstes inneres Minimum.
   Test: P-Beginn-Fehler 47 → 8 ms gegen Ableitung II; Vorab-Regel nur zu 2 von 4 Bedingungen erfüllt (PR-Strecke, F1 P_off). Mit dem T3-Ende des
   Vorschlags als Anker wird die P-Welle in 98.3 % der Schläge gefunden (93.9 % mit Bibliotheks-T_off); auf PTB-XL PR-AUC für AV-Block 1. Grades
-  0.75 → 0.85. Deshalb nur als Option aufgenommen.
+  0.75 → 0.85. Deshalb nur als Option aufgenommen; `use_m3_p_wave` setzt sie für alle folgenden Merkmale ein.
 - Der **T-Beginn** bleibt bei der Bibliothek: eine Fassung nach demselben Prinzip hat ihre Vorab-Regel verfehlt.
 
 Gemeinsames Prinzip: eine Grenze ist der Zeitpunkt, an dem eine blickwinkelunabhängige Größe — Abstand des Vektors von seiner lokalen
@@ -34,13 +34,19 @@ import numpy as np
 import pandas as pd
 from scipy.ndimage import uniform_filter1d
 
+from .._core import core
+from .._flattest import flattest_starts
+from .._timeaxis import ascending, first_index
+
 Q3_ON_G = 0.03      # QRS-Beginn: Raumgeschwindigkeit < g · Maximum über >= 6 ms (rückwärts ab R)
 Q3_OFF_G = 0.05     # QRS-Ende:   Raumgeschwindigkeit < g · Maximum über >= 8 ms (vorwärts ab R)
 M3_F = 0.10         # P-Beginn/-Ende: Abstand zur lokalen Grundlinie <= f · Wert an der P-Spitze
+P_SEARCH_S = (0.250, 0.035)   # Suchintervall von M3 vor dem QRS-Beginn, auch für `p_similarity`
+P_SIM_MIN = 0.5     # P gilt als bestätigt, wenn der Abschnitt vor dem QRS dem der übrigen Schläge so ähnlich ist
 
 
 def _ix(t: np.ndarray, x: float) -> int:
-    return int(np.clip(np.searchsorted(t, x), 0, len(t) - 1))
+    return int(np.clip(first_index(t, x), 0, len(t) - 1))
 
 
 def _baseline(t: np.ndarray, Vs: np.ndarray, cs: np.ndarray, R: float, fs: float) -> np.ndarray:
@@ -56,6 +62,14 @@ def _cumpath(Vs: np.ndarray) -> np.ndarray:
     return np.concatenate([[0.0], np.cumsum(np.linalg.norm(np.diff(Vs, axis=0), axis=1))])
 
 
+def _smooth_q3(V, fs: float) -> np.ndarray:
+    return uniform_filter1d(np.asarray(V, float), size=max(int(round(0.010 * fs)), 1), axis=0, mode="nearest")
+
+
+def _smooth_t3(V, fs: float) -> np.ndarray:
+    return uniform_filter1d(np.asarray(V, float), size=int(0.020 * fs), axis=0, mode="nearest")
+
+
 def qrs_bounds_q3(t, V, r_peaks, fs: float, on_g: float = Q3_ON_G, off_g: float = Q3_OFF_G):
     """QRS-Beginn und -Ende je R-Zacke per Schwellenkreuzung der Raumgeschwindigkeit.
 
@@ -68,7 +82,7 @@ def qrs_bounds_q3(t, V, r_peaks, fs: float, on_g: float = Q3_ON_G, off_g: float 
         Array (n, 2) mit (QRS_on, QRS_off) in s; NaN, wenn innerhalb R − 150 ms bzw. R + 200 ms nichts gefunden wird.
     """
     t = np.asarray(t, float)
-    Vs = uniform_filter1d(np.asarray(V, float), size=max(int(round(0.010 * fs)), 1), axis=0, mode="nearest")
+    Vs = _smooth_q3(V, fs)
     s = np.linalg.norm(np.gradient(Vs, axis=0) * fs, axis=1)
     n6, n8 = int(0.006 * fs), int(0.008 * fs)
     out = []
@@ -110,7 +124,7 @@ def t_off_t3(t, V, r_peaks, fs: float):
     """
     t = np.asarray(t, float)
     R_list = np.asarray(r_peaks, float)
-    Vs = uniform_filter1d(np.asarray(V, float), size=int(0.020 * fs), axis=0, mode="nearest")
+    Vs = _smooth_t3(V, fs)
     cs = _cumpath(Vs)
     base = [_baseline(t, Vs, cs, R, fs) for R in R_list]
     out = []
@@ -128,7 +142,7 @@ def t_off_t3(t, V, r_peaks, fs: float):
         ja = int(np.argmax(r[:z - a + 1]))
         ta = tt[ja]
         lim = min(ta + 0.300, (Rn - 0.100) if Rn is not None else ta + 0.300)
-        seg = r[ja:int(np.searchsorted(tt, lim)) + 1]
+        seg = r[ja:int(first_index(tt, lim)) + 1]
         if len(seg) < 3:
             out.append(np.nan)
             continue
@@ -145,15 +159,8 @@ def t_off_t3(t, V, r_peaks, fs: float):
 
 def _flattest_window(t, V, lo, hi, w=0.035, step=0.005):
     """Beginn des 35-ms-Fensters mit kleinster 3D-Weglänge in [lo, hi] (Schritt 5 ms); NaN, wenn keines passt."""
-    best, bs = np.inf, np.nan
-    for s0 in np.arange(lo, hi - w + 1e-9, step):
-        i0, i1 = np.searchsorted(t, s0), np.searchsorted(t, s0 + w)
-        if i1 - i0 < 3:
-            continue
-        L = np.linalg.norm(np.diff(V[i0:i1], axis=0), axis=1).sum()
-        if L < best:
-            best, bs = L, s0
-    return bs
+    a, z = first_index(t, lo), first_index(t, hi + w)          # nur der Ausschnitt um den Suchbereich
+    return flattest_starts(t[a:z], V[a:z], [np.arange(lo, hi - w + 1e-9, step)], w)[0]
 
 
 def p_wave_m3(t, V, q_on, t_off_prev, fs: float, f: float = M3_F):
@@ -182,28 +189,103 @@ def p_wave_m3(t, V, q_on, t_off_prev, fs: float, f: float = M3_F):
     bs = _flattest_window(t, V, b_lo, b_hi)
     if not np.isfinite(bs):
         return nan3
-    i0, i1 = np.searchsorted(t, bs), np.searchsorted(t, bs + 0.035)
+    i0, i1 = first_index(t, bs), first_index(t, bs + 0.035)
     b = V[i0:i1].mean(axis=0)
-    a, z = np.searchsorted(t, lo), np.searchsorted(t, q_on)
+    a, z = first_index(t, lo), first_index(t, q_on)
     n = max(int(round(0.015 * fs)), 1)
     r = np.convolve(np.linalg.norm(V[a:z] - b, axis=1), np.ones(n) / n, mode="same")
     tt = t[a:z]
-    j_hi = np.searchsorted(tt, hi)
+    j_hi = first_index(tt, hi)
     cand = [j for j in range(1, min(j_hi, len(r) - 1)) if r[j] > r[j - 1] and r[j] >= r[j + 1]]
     if not cand:
         return nan3
     jp = max(cand, key=lambda j: r[j])
     thr = f * r[jp]
-    j_off_max = min(np.searchsorted(tt, q_on - 0.010), len(r) - 1)
+    j_off_max = min(first_index(tt, q_on - 0.010), len(r) - 1)
     jon = next((j for j in range(jp - 1, 0, -1) if r[j] <= thr or (r[j] < r[j - 1] and r[j] <= r[j + 1])), 0)
     joff = next((j for j in range(jp + 1, j_off_max) if r[j] <= thr or (r[j] < r[j - 1] and r[j] <= r[j + 1])), j_off_max)
     return tt[jon], tt[jp], tt[joff]
+
+
+def p_similarity(t, V, q_on, fs: float) -> np.ndarray:
+    """Ähnlichkeit des Abschnitts vor dem QRS zwischen den Schlägen, je Schlag ein Wert in [−1, 1].
+
+    Abschnitt [Q_on − 250, Q_on − 35] ms (Suchintervall von M3), Mittelwert abgezogen; Kosinus-Ähnlichkeit (Summe der 3D-Skalarprodukte) mit
+    dem punktweisen Median der übrigen Schläge. Eine P-Welle wiederholt sich von Schlag zu Schlag, Flimmerwellen nicht. Der Median wird je Achse
+    gebildet, der Wert ist deshalb nur annähernd drehinvariant (PTB-XL, zufällige Drehung: Änderung im Median 0.003 bei Sinusrhythmus, 0.03 bei
+    Vorhofflimmern).
+    NaN, wenn der Abschnitt nicht in der Aufnahme liegt oder weniger als vier Schläge auswertbar sind.
+    """
+    t, V, q_on = np.asarray(t, float), np.asarray(V, float), np.asarray(q_on, float)
+    a, b = P_SEARCH_S
+    n = int(round((a - b) * fs))
+    out = np.full(len(q_on), np.nan)
+    keep, segs = [], []
+    for k, q in enumerate(q_on):
+        if not np.isfinite(q) or q - a < t[0]:
+            continue
+        i = int(first_index(t, q - a))
+        if i + n <= len(t):
+            keep.append(k)
+            segs.append(V[i:i + n] - V[i:i + n].mean(axis=0))
+    if len(keep) < 4:
+        return out
+    S = np.array(segs)
+    M = _median_of_others(S)
+    dot = (S * M).reshape(len(S), -1).sum(axis=1)
+    for j, k in enumerate(keep):
+        out[k] = dot[j] / (np.linalg.norm(S[j]) * np.linalg.norm(M[j]) + 1e-15)
+    return out
+
+
+def _median_of_others(S: np.ndarray) -> np.ndarray:
+    """`np.median(np.delete(S, j, axis=0), axis=0)` für jedes j, mit einmaligem Sortieren (Aufwand wächst nicht quadratisch mit den Schlägen).
+
+    Fehlt ein Wert <= s[k], rückt der nächste nach: der k-te der übrigen ist s[k + 1], sonst s[k]."""
+    m = len(S) - 1
+    lo, hi = (m - 1) // 2, m // 2
+    s = np.partition(S, (lo, lo + 1, hi, hi + 1), axis=0)
+    a = np.where(S > s[lo], s[lo], s[lo + 1])
+    out = a if lo == hi else (a + np.where(S > s[hi], s[hi], s[hi + 1])) / 2
+    return np.where(np.isnan(S).any(axis=0), np.nan, out)
+
+
+def use_m3_p_wave(df_beats: pd.DataFrame, require_confirmed: bool = False) -> pd.DataFrame:
+    """Setzt M3 als P-Grenzen ein: `t_P_on`, `t_P_peak`, `t_P_off` kommen aus den `_m3`-Spalten, alle folgenden Merkmale rechnen damit.
+
+        df_beats = add_global_boundaries(df_beats, df_analysis)
+        df_beats = use_m3_p_wave(df_beats)              # danach compute_p_wave_features usw. wie gewohnt
+
+    Ohne gefundenes P sind die Grenzen NaN, es gibt keinen Rückfall. Die bisherigen Werte bleiben als `t_P_*_lib` erhalten. Nicht der Standard:
+    M3 ist deutlich genauer (LUDB-Testsatz, P-Beginn im Median 8 statt 47 ms zu spät), hat seine Vorab-Regel aber nur zu 2 von 4 Bedingungen erfüllt.
+
+    Args:
+        require_confirmed: P nur bei `P_confirmed_m3` übernehmen. Unterdrückt die meisten falschen P bei Vorhofflimmern, kostet aber echte
+            P-Wellen (Sinusrhythmus rund 4 %, AV-Block 1. Grades rund 6 % der Schläge) und braucht mindestens vier Schläge.
+    """
+    names = ("t_P_on", "t_P_peak", "t_P_off")
+    need = [f"{c}_m3" for c in names] + (["P_confirmed_m3"] if require_confirmed else [])
+    missing = [c for c in need if c not in df_beats]
+    if missing:
+        raise ValueError(f"Spalten fehlen: {missing}. Zuerst add_global_boundaries(df_beats, df_analysis) aufrufen.")
+    out = df_beats.copy()
+    ok = out["P_confirmed_m3"].astype(bool) if require_confirmed else pd.Series(True, index=out.index)
+    for c in names:
+        if f"{c}_lib" not in out and c in out:
+            out[f"{c}_lib"] = out[c]
+        out[c] = out[f"{c}_m3"].where(ok)
+    out.attrs["p_wave"] = "m3_confirmed" if require_confirmed else "m3"
+    return out
 
 
 def add_global_boundaries(df_beats: pd.DataFrame, df_analysis: pd.DataFrame, vcg_cols=None,
                           qrs: bool = True, t_off: bool = True, p: bool = True) -> pd.DataFrame:
     """Ergänzt `df_beats` um `t_Q_on_q3`, `t_S_off_q3` (Q3), `t_T_off_t3` (T3) und `t_P_on_m3`, `t_P_peak_m3`, `t_P_off_m3` (M3, Anker:
     Bibliotheks-`t_Q_on` und T3-Ende des vorigen Schlags). Bestehende Spalten bleiben unverändert.
+
+    Mit `p=True` kommen zwei gekennzeichnete Zusatzspalten dazu: `P_sim_m3` (`p_similarity`) und `P_confirmed_m3` (M3 findet P und `P_sim_m3` ≥ 0.5).
+    PTB-XL-Test: bestätigt bei Sinusrhythmus 92 %, AV-Block 1. Grades 85 %, Vorhofflimmern 29 % der Schläge (M3 allein 97 / 91 / 86 %). Vorab-Regel
+    **nicht** erfüllt (AV-Block knapp verfehlt); Vorhofflattern wird oft bestätigt. Kein Rhythmusdetektor.
 
     Args:
         df_beats: Ausgabe von `annotate_all_beats` (eine Zeile je Schlag, Spalte `t_R_peak+`).
@@ -215,20 +297,23 @@ def add_global_boundaries(df_beats: pd.DataFrame, df_analysis: pd.DataFrame, vcg
     if vcg_cols is None:
         vcg_cols = ("Xg", "Yg", "Zg") if all(c in df_analysis for c in ("Xg", "Yg", "Zg")) else ("X", "Y", "Z")
     t = df_analysis["Time"].to_numpy(float)
-    fs = float(df_analysis.attrs.get("fs") or 1.0 / np.median(np.diff(t)))
+    fs = float(df_analysis.attrs.get("fs") or round(1.0 / np.median(np.diff(t)), 4))    # 250,0000 statt 249,99999: int(0.02 * fs)
     V = df_analysis[list(vcg_cols)].to_numpy(float)
     out = df_beats.copy()
     R = out["t_R_peak+"].to_numpy(float)
     ok = np.isfinite(R)
     order = np.argsort(R[ok])
     idx = np.flatnonzero(ok)[order]
+    kernel = core() if len(t) > 2 and ascending(t) and np.isfinite(V).all() else None   # Rust-Kern: dieselbe Rechnung, sonst Python
+    if kernel is not None and (qrs or t_off or p):
+        qt = kernel.qrs_t_bounds(t, _smooth_q3(V, fs), _smooth_t3(V, fs), R[idx], fs, Q3_ON_G, Q3_OFF_G)
     if qrs:
-        qq = qrs_bounds_q3(t, V, R[idx], fs)
+        qq = qrs_bounds_q3(t, V, R[idx], fs) if kernel is None else qt[:, :2]
         for col, j in (("t_Q_on_q3", 0), ("t_S_off_q3", 1)):
             v = np.full(len(out), np.nan)
             v[idx] = qq[:, j]
             out[col] = v
-    to = t_off_t3(t, V, R[idx], fs) if (t_off or p) else None
+    to = None if not (t_off or p) else t_off_t3(t, V, R[idx], fs) if kernel is None else qt[:, 2]
     if t_off:
         v = np.full(len(out), np.nan)
         v[idx] = to
@@ -236,10 +321,15 @@ def add_global_boundaries(df_beats: pd.DataFrame, df_analysis: pd.DataFrame, vcg
     if p:
         qon = out["t_Q_on"].to_numpy(float)[idx] if "t_Q_on" in out else np.full(len(idx), np.nan)
         prev = np.r_[np.nan, to[:-1]]
-        pw = np.array([p_wave_m3(t, V, q, pr, fs) for q, pr in zip(qon, prev)], float).reshape(-1, 3)
+        pw = kernel.p_bounds(t, V, qon, prev[:len(qon)], fs, M3_F) if kernel is not None else \
+            np.array([p_wave_m3(t, V, q, pr, fs) for q, pr in zip(qon, prev)], float).reshape(-1, 3)
         for col, j in (("t_P_on_m3", 0), ("t_P_peak_m3", 1), ("t_P_off_m3", 2)):
             v = np.full(len(out), np.nan)
             v[idx] = pw[:, j]
             out[col] = v
+        v = np.full(len(out), np.nan)
+        v[idx] = p_similarity(t, V, qon, fs)
+        out["P_sim_m3"] = v
+        out["P_confirmed_m3"] = np.isfinite(out["t_P_peak_m3"].to_numpy(float)) & (v >= P_SIM_MIN)
     out.attrs["global_boundaries_vcg"] = tuple(vcg_cols)
     return out

@@ -1,16 +1,17 @@
 """Regressionstest: Zahlen der Verarbeitungskette gegen gespeicherte Referenzwerte (`tests/data/regression_reference.json`).
 
 Eingaben liegen im Repo bzw. werden erzeugt, der Test läuft daher immer (auch in CI):
-- LUDB-Record 157 (`examples/data/ludb_record_157`, 12 Kanäle, 500 Hz, 10 s), ohne ZapLine (braucht kein meegkit);
+- LUDB-Record 157 (`examples/data/ludb_record_157`, 12 Kanäle, 500 Hz, 10 s), ohne Brumm-Entfernung;
 - synthetisches EASI (250 Hz, 60 s, Netzbrumm, Grundlinienschwankung, Rauschen aus `np.random.RandomState`, dessen Folge
-  numpy nicht mehr ändert), mit ZapLine (übersprungen ohne meegkit);
+  numpy nicht mehr ändert), mit Brumm-Entfernung;
 - `fir_bandpass` mit den Parametern der Studien-App (130 Hz, 1.5 Hz/201 Taps, 37.5 Hz/21 Taps), Baevsky-SI, HRV.
 
 Verglichen werden je Spalte Anzahl nicht-endlicher Werte, Mittel, Standardabweichung, Minimum und Maximum, für
 R-Zacken und Annotationszeiten die Einzelwerte. Toleranz: 1e-6 × größter Betrag der Spalte (Rundungsunterschiede
 zwischen numpy-/scipy-Versionen und Plattformen liegen weit darunter; jede echte Änderung der Kette darüber).
 
-Referenz erzeugt mit vcgsuite 0.2.0 (numpy 1.26, pandas 2.2, scipy 1.13). Neu schreiben nur bei einer gewollten,
+Referenz erzeugt mit vcgsuite 0.5.0 (numpy 1.26, pandas 2.2, scipy 1.13); bis 0.4.0 galt die Referenz aus 0.2.0 mit den
+alten Matrix-Vorzeichen. Neu schreiben nur bei einer gewollten,
 im CHANGELOG begründeten Änderung der Zahlen:  python tests/test_regression.py --write
 """
 
@@ -140,7 +141,7 @@ def _chain(df: pd.DataFrame, edr: bool) -> dict:
     return res
 
 
-def compute_results(cases=("ludb157_idt", "synth_easi_zapline", "app")) -> dict:
+def compute_results(cases=("ludb157_idt", "synth_easi_hum", "app")) -> dict:
     import vcgsuite as ecg
     from vcgsuite.preprocessing.filter import fir_bandpass
     from vcgsuite.hrv import compute_baevsky_stress_index, compute_hrv_full
@@ -149,11 +150,11 @@ def compute_results(cases=("ludb157_idt", "synth_easi_zapline", "app")) -> dict:
     with tempfile.TemporaryDirectory() as td, contextlib.redirect_stdout(io.StringIO()):
         td = Path(td)
         if "ludb157_idt" in cases:
-            df = ecg.load_and_process(str(_ludb_csv(td)), mode="12ch", fs=500, transform="IDT", use_zapline=False)
+            df = ecg.load_and_process(str(_ludb_csv(td)), mode="12ch", fs=500, transform="IDT", remove_hum=False)
             out["ludb157_idt"] = _chain(df, edr=False)
-        if "synth_easi_zapline" in cases:
-            df = ecg.load_and_process(str(_synth_easi_csv(td)), mode="easi", fs=250, use_zapline=True)
-            out["synth_easi_zapline"] = _chain(df, edr=True)
+        if "synth_easi_hum" in cases:
+            df = ecg.load_and_process(str(_synth_easi_csv(td)), mode="easi", fs=250, remove_hum=True)
+            out["synth_easi_hum"] = _chain(df, edr=True)
         if "app" in cases:
             rs = np.random.RandomState(7)
             x = np.cumsum(rs.standard_normal(130 * 120)) * 0.01 + 0.1 * rs.standard_normal(130 * 120)
@@ -206,10 +207,8 @@ def reference():
     return json.loads(REFERENCE.read_text())
 
 
-@pytest.mark.parametrize("case", ["ludb157_idt", "synth_easi_zapline", "app"])
+@pytest.mark.parametrize("case", ["ludb157_idt", "synth_easi_hum", "app"])
 def test_results_match_reference(case, reference):
-    if case == "synth_easi_zapline":
-        pytest.importorskip("meegkit", reason="ZapLine braucht meegkit (Extra `zapline`)")
     cur = compute_results((case,))[case]
     bad = _differences(reference[case], cur)
     assert not bad, f"{len(bad)} Abweichungen, z. B.:\n" + "\n".join(bad[:15])
@@ -218,7 +217,7 @@ def test_results_match_reference(case, reference):
 def test_reference_covers_enough(reference):
     # Schutz gegen eine versehentlich leere oder gekürzte Referenzdatei
     assert len(reference["ludb157_idt"]["r_peaks"]) >= 8
-    assert len(reference["synth_easi_zapline"]["r_peaks"]) >= 60
+    assert len(reference["synth_easi_hum"]["r_peaks"]) >= 60
     assert sum(1 for _ in _leaves(reference)) > 500
 
 

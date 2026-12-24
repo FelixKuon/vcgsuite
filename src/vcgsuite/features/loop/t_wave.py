@@ -32,16 +32,31 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from .baseline import baseline_d
+from .baseline import baseline_d_windows, previous_t_off, _column
+from ..._timeaxis import first_index, time_index
 from ..._compat import trapezoid
 from ._shared import (
-    safe, t2idx, loop_area_3d, loop_svd, loop_dipol_norm,
+    beat_rows, safe, t2idx, loop_area_3d, loop_svd, loop_dipol_norm,
     loop_asym, loop_roundness_fwhm, angle_between, resolve_fs, time_rows,
 )
 
 
-def _slice(df_s: pd.DataFrame, t0: float, t1: float) -> pd.DataFrame:
-    return time_rows(df_s, t0, t1).reset_index(drop=True)
+class _Sig:
+    """Signalspalten als Arrays (statt eines DataFrame-Ausschnitts je Schlag und Fenster)."""
+
+    def __init__(self, df: pd.DataFrame):
+        self.t = df['Time'].to_numpy()
+        self.xyz = df[['X', 'Y', 'Z']].to_numpy()
+        self.r = df['r'].to_numpy(float) if 'r' in df.columns else None
+
+    def cut(self, t0: float, t1: float):
+        """(Index, Zeiten, Signal) der Abtastpunkte in [t0, t1]."""
+        i = time_index(self.t, t0, t1)
+        return i, self.t[i], self.xyz[i]
+
+
+def _integral(xyz: np.ndarray, t: np.ndarray, b=(0.0, 0.0, 0.0)) -> np.ndarray:
+    return np.array([trapezoid(xyz[:, c] - b[c], t) for c in range(3)])
 
 
 # TP-Grundlinie für `theta_QT_tp`: Mittel der 40…5 ms VOR P_on, nur wenn der T-Auslauf des
@@ -51,7 +66,7 @@ TP_MIN_GAP_S = 0.045
 TP_MIN_SAMPLES = 3
 
 
-def _tp_baseline(df_sig: pd.DataFrame, t_pon: float, prev_t_off: float) -> np.ndarray | None:
+def _tp_baseline(sig: _Sig, t_pon: float, prev_t_off: float) -> np.ndarray | None:
     """Isoelektrische Grundlinie (3-Vektor) auf der TP-Strecke vor `P_on`, sonst None.
 
     Die Grundlinien `P_on…Q_on` und 20 ms vor `Q_on` sind NICHT geeignet (P-Auslauf,
@@ -59,16 +74,16 @@ def _tp_baseline(df_sig: pd.DataFrame, t_pon: float, prev_t_off: float) -> np.nd
     """
     if pd.isna(t_pon) or pd.isna(prev_t_off) or not prev_t_off < t_pon - TP_MIN_GAP_S:
         return None
-    seg = time_rows(df_sig, t_pon - TP_WINDOW_S[0], t_pon - TP_WINDOW_S[1], right_closed=False)
+    seg = sig.xyz[first_index(sig.t, t_pon - TP_WINDOW_S[0]):first_index(sig.t, t_pon - TP_WINDOW_S[1])]
     if len(seg) < TP_MIN_SAMPLES:
         return None
-    return seg[['X', 'Y', 'Z']].to_numpy().mean(axis=0)
+    return seg.mean(axis=0)
 
 
-def _compute_t_wave_params(row, df_sig: pd.DataFrame, prev_t_off: float = np.nan) -> dict:
+def _compute_t_wave_params(row, sig: _Sig, prev_t_off: float = np.nan, base_win: tuple | None = None) -> dict:
     """Berechnet T-/QRS-Achsen, QT(c), G_APD, T-Asymmetrie etc. für einen Beat.
 
-    `prev_t_off`: `t_T_off` des vorigen Schlags (für die TP-Grundlinie von `theta_QT_tp`).
+    `prev_t_off`: `t_T_off` des vorigen Schlags (für die TP-Grundlinie von `theta_QT_tp`). `base_win`: Fenster der Grundlinie D.
     """
     def g(name):
         return float(row.get(f't_{name}', np.nan))
@@ -84,20 +99,16 @@ def _compute_t_wave_params(row, df_sig: pd.DataFrame, prev_t_off: float = np.nan
     if any(pd.isna(v) for v in [t_ton, t_toff]):
         return rec
 
-    t_df = _slice(df_sig, t_ton, t_toff)
-    qrs_df = _slice(df_sig, t_qon, t_soff) \
-        if not any(pd.isna(v) for v in [t_qon, t_soff]) else None
+    i_t, tv, t_xyz = sig.cut(t_ton, t_toff)
+    _, tq, q_xyz = sig.cut(t_qon, t_soff) if not any(pd.isna(v) for v in [t_qon, t_soff]) else (None, None, ())
 
     rec['T_width_ms'] = round((t_toff - t_ton) * 1000, 2)
     rec['QT_ms'] = round((t_toff - t_qon) * 1000, 2) if not pd.isna(t_qon) else np.nan
 
     # T-Achse
     e_T_hat = None
-    if len(t_df) >= 3:
-        tv = t_df['Time'].to_numpy()
-        e_T = np.array([trapezoid(t_df['X'], tv),
-                        trapezoid(t_df['Y'], tv),
-                        trapezoid(t_df['Z'], tv)])
+    if len(t_xyz) >= 3:
+        e_T = _integral(t_xyz, tv)
         norm_T = np.linalg.norm(e_T)
         e_T_hat = e_T / (norm_T + 1e-12)
         rec.update({'T_axis_x': float(e_T_hat[0]),
@@ -110,11 +121,8 @@ def _compute_t_wave_params(row, df_sig: pd.DataFrame, prev_t_off: float = np.nan
 
     # QRS-Achse + QRS-T-Winkel
     e_QRS_hat = None
-    if qrs_df is not None and len(qrs_df) >= 3:
-        tq = qrs_df['Time'].to_numpy()
-        e_QRS = np.array([trapezoid(qrs_df['X'], tq),
-                          trapezoid(qrs_df['Y'], tq),
-                          trapezoid(qrs_df['Z'], tq)])
+    if len(q_xyz) >= 3:
+        e_QRS = _integral(q_xyz, tq)
         norm_Q = np.linalg.norm(e_QRS)
         e_QRS_hat = e_QRS / (norm_Q + 1e-12)
         rec.update({'QRS_axis_x': float(e_QRS_hat[0]),
@@ -133,31 +141,28 @@ def _compute_t_wave_params(row, df_sig: pd.DataFrame, prev_t_off: float = np.nan
     # seine Grundlinie liegt zu 79 % in der P-Welle (LUDB) und verzerrt Niveau, HR-Kopplung und Frequenzgang.
     rec['theta_QT_D'] = np.nan
     rec['theta_QT_D_kind'] = np.nan
-    base_d, kind_d = baseline_d(df_sig, t_qon, prev_t_off)
-    if base_d is not None and qrs_df is not None and len(qrs_df) >= 3 and len(t_df) >= 3:
-        e_Qd = np.array([trapezoid(qrs_df[c] - b, tq) for c, b in zip('XYZ', base_d)])
-        e_Td = np.array([trapezoid(t_df[c] - b, tv) for c, b in zip('XYZ', base_d)])
+    if base_win is not None and len(q_xyz) >= 3 and len(t_xyz) >= 3:
+        base_d = sig.xyz[first_index(sig.t, base_win[0]):first_index(sig.t, base_win[1])].mean(axis=0)
+        e_Qd, e_Td = _integral(q_xyz, tq, base_d), _integral(t_xyz, tv, base_d)
         nqd, ntd = np.linalg.norm(e_Qd), np.linalg.norm(e_Td)
         if nqd > 0 and ntd > 0:
             rec['theta_QT_D'] = float(np.degrees(np.arccos(np.clip(np.dot(e_Qd, e_Td) / (nqd * ntd), -1.0, 1.0))))
-            rec['theta_QT_D_kind'] = float(kind_d)
+            rec['theta_QT_D_kind'] = float(base_win[2])
 
     # [ÜBERHOLT, siehe oben] QRS-T-Winkel ab TP-Grundlinie: gleiche Flächenvektoren, aber die Integranden werden um die
     # isoelektrische Grundlinie verschoben. `theta_QT_deg` integriert ab dem Nullpunkt des
     # Hochpasses; der Versatz verzerrt den Absolutwert um 35–40° (Median 75–89° statt 38–52° mit TP-Grundlinie, Paced-Breathing-Daten).
     rec['theta_QT_tp'] = np.nan
-    base = _tp_baseline(df_sig, g('P_on'), prev_t_off)
-    if base is not None and qrs_df is not None and len(qrs_df) >= 3 and len(t_df) >= 3:
-        e_Q = np.array([trapezoid(qrs_df[c] - b, tq) for c, b in zip('XYZ', base)])
-        e_Tb = np.array([trapezoid(t_df[c] - b, tv) for c, b in zip('XYZ', base)])
+    base = _tp_baseline(sig, g('P_on'), prev_t_off)
+    if base is not None and len(q_xyz) >= 3 and len(t_xyz) >= 3:
+        e_Q, e_Tb = _integral(q_xyz, tq, base), _integral(t_xyz, tv, base)
         nq, nt = np.linalg.norm(e_Q), np.linalg.norm(e_Tb)
         if nq > 0 and nt > 0:
             rec['theta_QT_tp'] = float(np.degrees(np.arccos(np.clip(np.dot(e_Q, e_Tb) / (nq * nt), -1.0, 1.0))))
 
     # Geschwindigkeit + G_APD + T_asym
-    if len(t_df) >= 4:
-        xyz = t_df[['X', 'Y', 'Z']].to_numpy()
-        t_arr = t_df['Time'].to_numpy()
+    if len(t_xyz) >= 4:
+        xyz, t_arr = t_xyz, tv
         dt_arr = np.diff(t_arr)
         speed = np.linalg.norm(
             np.diff(xyz, axis=0) / (dt_arr[:, None] + 1e-12), axis=1)
@@ -188,9 +193,12 @@ def _compute_t_wave_params(row, df_sig: pd.DataFrame, prev_t_off: float = np.nan
                     'T_mean_speed': np.nan, 'T_max_speed': np.nan, 'T_asym': np.nan})
 
     # Amplitude
-    if 'r' in t_df.columns and len(t_df):
-        rec['T_r_max'] = float(t_df['r'].max())
-        rec['T_r_mean'] = float(t_df['r'].mean())
+    if sig.r is not None and len(t_xyz):
+        r = sig.r[i_t]
+        if np.isnan(r).any():                               # wie pandas: NaN überspringen
+            r = pd.Series(r)
+        rec['T_r_max'] = float(r.max())
+        rec['T_r_mean'] = float(r.mean())
     else:
         rec['T_r_max'] = rec['T_r_mean'] = np.nan
 
@@ -227,13 +235,14 @@ def build_vagus_features(df_analysis: pd.DataFrame,
     df_vagus : pd.DataFrame
     """
     rows = []
-    prev_t_off = np.nan
-    for _, row in df_annotations.iterrows():
+    sig = _Sig(df_analysis)
+    prev = previous_t_off(df_annotations)
+    windows = baseline_d_windows(df_analysis, _column(df_annotations, 't_Q_on'), prev)
+    for row, prev_t_off, w in zip(beat_rows(df_annotations), prev.tolist(), windows):
         try:
-            rows.append(_compute_t_wave_params(row, df_analysis, prev_t_off))
+            rows.append(_compute_t_wave_params(row, sig, prev_t_off, w))
         except Exception as e:
             rows.append({'beat_id': int(row.get('beat_id', -1)), 'error': str(e)})
-        prev_t_off = float(row.get('t_T_off', np.nan))
 
     df_vagus = pd.DataFrame(rows)
     rr = np.diff(df_vagus['t_R_peak+'].to_numpy(dtype=float), prepend=np.nan) * 1000
@@ -293,12 +302,16 @@ def compute_t_wave_features(df_analysis: pd.DataFrame,
                   'QRS_axis_x', 'QRS_axis_y', 'QRS_axis_z',
                   'T_axis_x', 'T_axis_y', 'T_axis_z', 'T_axis_magnitude']
     vagus_avail = [c for c in vagus_cols if c in df_vagus.columns]
-    vagus_lut = df_vagus.set_index('beat_id')[vagus_avail]
+    vagus_lut = df_vagus.set_index('beat_id')[vagus_avail].to_dict('index')
+
+    p_rows: dict = {}
+    for p_row in beat_rows(df_p):
+        p_rows.setdefault(p_row['beat_id'], p_row)           # je Schlag die erste Zeile
 
     # ── Feature-Berechnung pro Beat ───────────────────────────────────────
     records = []
 
-    for _, row in df_merged.iterrows():
+    for row in beat_rows(df_merged):
         bid = int(row['beat_id'])
         t_ton = safe(row, 't_T_on')
         t_toff = safe(row, 't_T_off')
@@ -317,9 +330,9 @@ def compute_t_wave_features(df_analysis: pd.DataFrame,
         }
 
         # Vorhandene df_vagus-Features übernehmen
-        if bid in vagus_lut.index:
+        if bid in vagus_lut:
             for c in vagus_avail:
-                rec[c] = vagus_lut.loc[bid, c]
+                rec[c] = vagus_lut[bid][c]
         else:
             for c in vagus_avail:
                 rec[c] = np.nan
@@ -348,8 +361,8 @@ def compute_t_wave_features(df_analysis: pd.DataFrame,
                 T_axis = Vt[0]                     # Hauptachsenvektor
 
                 # θ P-Achse ↔ T-Achse (P-Dipol aus df_p falls vorhanden)
-                if bid in df_p['beat_id'].values:
-                    p_row = df_p[df_p['beat_id'] == bid].iloc[0]
+                if bid in p_rows:
+                    p_row = p_rows[bid]
                     p_axis = np.array([p_row.get('P_axis_x', np.nan),
                                        p_row.get('P_axis_y', np.nan),
                                        p_row.get('P_axis_z', np.nan)])

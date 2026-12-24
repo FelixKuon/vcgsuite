@@ -194,8 +194,9 @@ def test_vcg_morph_and_dir_magnitudes_are_rotation_invariant(df_kinematics, df_a
 
 
 def test_t2idx_matches_argmin_including_ties_and_unsorted():
-    """Schneller Pfad (searchsorted) liefert denselben Index wie argmin(|t - x|), auch bei Gleichstand (erster Index),
+    """Schneller Pfad (searchsorted) liefert denselben Index wie argmin(|t - x|), bei Gleichstand (bis auf EDGE_S) den ersten, auch bei
     doppelten Zeitstempeln, Werten ausserhalb, NaN/inf und unsortierter Zeitachse (dort argmin)."""
+    from vcgsuite._timeaxis import EDGE_S
     from vcgsuite.features.loop._shared import t2idx           # = vcgsuite._timeaxis.nearest_index
     rs = np.random.RandomState(0)
     axes = [np.arange(5000) / 250.0, np.sort(rs.uniform(0, 10, 800)), np.array([0.0, 0.1, 0.1, 0.1, 0.3, 0.3]),
@@ -205,14 +206,17 @@ def test_t2idx_matches_argmin_including_ties_and_unsorted():
         xs = np.concatenate([rs.uniform(lo - 1, hi + 1, 500), t[np.isfinite(t)],
                              (t[:-1] + t[1:])[np.isfinite(t[:-1] + t[1:])] / 2, [np.nan, np.inf, -np.inf]])
         for x in xs:
-            assert t2idx(x, t) == int(np.argmin(np.abs(t - x))), (t[:6], x)
+            d = np.abs(t - x)
+            k = int(np.argmin(d))
+            want = int(np.flatnonzero(d <= d[k] + EDGE_S)[0]) if np.isfinite(d[k]) else k
+            assert t2idx(x, t) == want, (t[:6], x)
 
 
 def test_time_rows_matches_mask():
     """`time_rows` waehlt dieselben Zeilen in derselben Reihenfolge wie die Maske, auch bei unsortierter Zeit und
     nicht endlichen Grenzen."""
     import pandas as pd
-    from vcgsuite._timeaxis import time_rows
+    from vcgsuite._timeaxis import EDGE_S, time_rows
     rs = np.random.RandomState(1)
     frames = [pd.DataFrame({"Time": np.arange(3000) / 250.0}, index=np.arange(3000) + 7),
               pd.DataFrame({"Time": np.array([0.0, 0.1, 0.1, 0.2, 0.2, 0.5])}),
@@ -224,7 +228,7 @@ def test_time_rows_matches_mask():
         bounds += [(t[3], t[3]), (t[2], t[-2]), (-np.inf, t[4]), (t[1], np.inf), (np.nan, 1.0), (2.0, 1.0)]
         for a, b in bounds:
             for rc in (True, False):
-                ref = df[(df["Time"] >= a) & ((df["Time"] <= b) if rc else (df["Time"] < b))]
+                ref = df[(df["Time"] >= a - EDGE_S) & ((df["Time"] <= b + EDGE_S) if rc else (df["Time"] < b - EDGE_S))]
                 assert time_rows(df, a, b, right_closed=rc).equals(ref), (a, b, rc)
 
 

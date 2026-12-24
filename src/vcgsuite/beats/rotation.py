@@ -18,6 +18,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
+from .._timeaxis import nearest_index
 from ..signal_utils import savgol_smooth
 
 
@@ -27,7 +28,7 @@ def _nearest_spherical(t_query: float,
     """
     Nächster Sample zu t_query (kein Interpolieren) → (r, |φ+iθ|).
     """
-    j = int(np.argmin(np.abs(t_arr - t_query)))
+    j = nearest_index(t_query, t_arr)
     x, y, z = x_arr[j], y_arr[j], z_arr[j]
     r     = float(np.sqrt(x**2 + y**2 + z**2))
     theta = float(np.arctan2(y, x))
@@ -66,7 +67,7 @@ def compute_beat_rotation(df_annot: pd.DataFrame, df_analysis: pd.DataFrame,
     z_arr = df_analysis['Z'].to_numpy()
 
     rows = []
-    for _, row in df_annot.sort_values('beat_id').iterrows():
+    for row in df_annot.sort_values('beat_id').to_dict('records'):
         t_rpk   = row.get('t_R_peak+', np.nan)
         t_rturn = row.get('t_R_turn',  np.nan)
 

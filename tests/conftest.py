@@ -8,8 +8,7 @@
 #  (pytest.skip), statt fehlzuschlagen.
 #
 #  Nur ein kurzes Zeitfenster (`DURATION_S`) wird verarbeitet, damit die
-#  Test-Suite schnell bleibt (ZapLine/DSS auf 6 Minuten Rohdaten wäre für
-#  einen Unit-Test unnötig langsam).
+#  Test-Suite schnell bleibt.
 # ══════════════════════════════════════════════════════════════════════════
 
 from pathlib import Path
@@ -49,8 +48,6 @@ def sample_easi_path() -> Path:
 @pytest.fixture(scope="session")
 def df_analysis(sample_easi_path: Path):
     """df_analysis (Time, X, Y, Z, V_IS, V_ES, V_AS) nach Laden+Filtern+VCG-Transform."""
-    # Standardkette mit ZapLine; meegkit ist seit 0.3.0 optional (Extra `zapline`).
-    pytest.importorskip("meegkit", reason="ZapLine braucht meegkit (pip install -e \".[dev,zapline]\")")
     return ecg.load_and_process(
         str(sample_easi_path),
         mode="easi",

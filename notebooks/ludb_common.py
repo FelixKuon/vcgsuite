@@ -334,7 +334,7 @@ def beats_to_sample_dict(df_beats: pd.DataFrame, df_analysis: pd.DataFrame, fs: 
 
 
 def run_delineation_on_ludb_record(record_id: int, data_dir: Path = DATA_DIR,
-                                   transform: str = "IDT", use_zapline: bool = True,
+                                   transform: str = "IDT", remove_hum: bool = True,
                                    verbose: bool = False):
     """Fuehrt die vcgsuite-Pipeline (Filter -> Frank-XYZ -> Kinematik ->
     R-Peak/-Turn -> hierarchische Annotation) auf einem LUDB-Record aus.
@@ -350,7 +350,7 @@ def run_delineation_on_ludb_record(record_id: int, data_dir: Path = DATA_DIR,
 
     def _run():
         filtered = ecg.filter_pipeline(
-            [ecg_raw[lead] for lead in LEAD_ORDER_8], fs=fs, use_zapline=use_zapline,
+            [ecg_raw[lead] for lead in LEAD_ORDER_8], fs=fs, remove_hum=remove_hum,
         )
         ecg_filt = {lead: filtered[i] for i, lead in enumerate(LEAD_ORDER_8)}
         X, Y, Z = ecg.ecg12_to_frank_xyz(ecg_filt, method=transform, lead_order=LEAD_ORDER_8)

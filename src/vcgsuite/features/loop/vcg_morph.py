@@ -21,9 +21,10 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from .baseline import baseline_d_window
-from ._shared import safe, t2idx, loop_svd, median_dt
+from .baseline import baseline_d_windows, previous_t_off, _column
+from ._shared import beat_rows, safe, t2idx, loop_svd, median_dt
 
+from ..._timeaxis import samples
 from ..._compat import trapezoid as _TRAPZ
 INIT_MS = (20, 30, 40)
 TERM_MS = (20, 40)
@@ -32,15 +33,16 @@ ST_MS = (0, 20, 40, 60, 80)
 
 def _ang(a: np.ndarray, b: np.ndarray) -> float:
     na, nb = np.linalg.norm(a), np.linalg.norm(b)
-    if not (na > 0 and nb > 0 and np.all(np.isfinite(a)) and np.all(np.isfinite(b))):
+    if not (0 < na < np.inf and 0 < nb < np.inf):          # Betrag endlich heißt: alle Komponenten endlich
         return np.nan
-    return float(np.degrees(np.arccos(np.clip(np.dot(a, b) / (na * nb), -1.0, 1.0))))
+    return float(np.degrees(np.arccos(min(max(np.dot(a, b) / (na * nb), -1.0), 1.0))))
 
 
 def _signed_area(seg: np.ndarray, i: int, j: int) -> float:
     """Vorzeichenbehaftete Fläche der in der (i, j)-Ebene projizierten, durch die Sehne geschlossenen Schleife."""
     a, b = seg[:, i], seg[:, j]
-    return float(0.5 * np.sum(a * np.roll(b, -1) - np.roll(a, -1) * b))
+    nxt = np.concatenate([seg[1:], seg[:1]])               # nächster Punkt, der letzte schließt zum ersten
+    return float(0.5 * np.sum(a * nxt[:, j] - nxt[:, i] * b))
 
 
 def _hull_volume(seg: np.ndarray) -> float:
@@ -67,7 +69,7 @@ def morph_from_arrays(vcg: np.ndarray, t_vcg: np.ndarray, t_qon: float, t_soff: 
     if len(qrs) < 8:
         return rec
     dt = median_dt(t_vcg)                                  # je Zeitachse einmal berechnet (gleicher Wert)
-    k = lambda ms: int(round(ms / 1000.0 / dt))
+    k = lambda ms: samples(ms, dt)
 
     # ── grundlinienfreie Merkmale (Auslenkungen innerhalb des QRS, Fläche, Geschwindigkeit) ─────────────────
     for ms in INIT_MS:
@@ -156,16 +158,15 @@ def compute_vcg_morph_features(df_analysis: pd.DataFrame, df_annotations: pd.Dat
     vcg = df_analysis[['X', 'Y', 'Z']].to_numpy(dtype=float)
     t_vcg = df_analysis['Time'].to_numpy(dtype=float)
     ann = df_annotations.sort_values('beat_id').reset_index(drop=True)
-    records, prev_t_off = [], np.nan
-    for _, row in ann.iterrows():
-        t_off_prev, prev_t_off = prev_t_off, safe(row, 't_T_off')
+    windows = baseline_d_windows(df_analysis, _column(ann, 't_Q_on'), previous_t_off(ann))
+    records = []
+    for row, w in zip(beat_rows(ann), windows):
         t_qon, t_soff = safe(row, 't_Q_on'), safe(row, 't_S_off')
         if not np.isfinite(t_soff):
             t_soff = safe(row, 't_Q_off')
         t_ton, t_toff = safe(row, 't_T_on'), safe(row, 't_T_off')
         b, kind = None, np.nan
         if np.isfinite(t_qon) and np.isfinite(t_soff) and t_soff > t_qon:
-            w = baseline_d_window(df_analysis, t_qon, t_off_prev)
             if w is not None:
                 b, kind = vcg[t2idx(w[0], t_vcg):t2idx(w[1], t_vcg)].mean(axis=0), float(w[2])
         rec = {'beat_id': int(row['beat_id'])}

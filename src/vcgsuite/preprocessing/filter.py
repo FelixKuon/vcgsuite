@@ -1,6 +1,6 @@
 # ============================================================
 #  SIGNALFILTERUNG
-#  Pipeline:  1. ZapLine  (50 Hz + alle Harmonischen bis Nyquist)
+#  Pipeline:  1. Netzbrummen abziehen  (mains.remove_mains: 50 Hz + Harmonische)
 #             2. FIR Hochpass  (Baseline Wander)
 #             3. FIR Tiefpass  (Hochfrequentes Rauschen)
 # ============================================================
@@ -10,9 +10,10 @@ from __future__ import annotations
 import logging
 
 import numpy as np
-from scipy.signal import firwin, lfilter
+from scipy.signal import firwin, lfilter, oaconvolve
 
 from ..config import FS
+from .mains import remove_mains, zapline_dss
 
 # Meldungen über `logging` statt `print` (seit 0.3.0): kein Text auf stdout, sichtbar mit
 # `logging.basicConfig(level=logging.INFO)`.
@@ -20,7 +21,6 @@ _log = logging.getLogger(__name__)
 
 # ── Filterparameter  (zentral anpassbar)
 FLINE        = 50.0   # Netzfrequenz in Hz
-NREMOVE_ZAP  = 1      # DSS-Komponenten für ZapLine
 HP_CUTOFF    = 0.5    # Hochpass-Grenzfrequenz in Hz (bis vcgsuite 0.1: 1.5 Hz mit 201 Taps)
 HP_KERNEL_S  = 4.0    # Länge des Hochpass-Kerns in s -> Taps skalieren mit der Abtastrate (1001 Taps bei 250 Hz,
                       # 2001 bei 500 Hz). Der frühere feste Wert 201 war bei 500 Hz ein Hochpass um ~5 Hz.
@@ -31,7 +31,7 @@ LP_TAPS      = 21     # FIR-Taps Tiefpass
 
 def zapline(signals: list, fs: int = FS,
             fline: float = FLINE,
-            nremove: int = NREMOVE_ZAP) -> list:
+            nremove: int = 1) -> list:
     """
     DSS ZapLine: entfernt Netzfrequenz und alle Harmonischen bis Nyquist.
 
@@ -44,29 +44,25 @@ def zapline(signals: list, fs: int = FS,
     -------
     list of np.ndarray, gleiche Reihenfolge wie Eingabe.
 
-    Braucht `meegkit` (optional seit 0.3.0: ``pip install "vcgsuite[zapline]"``). Es wird erst hier importiert, weil es
-    beim Import scikit-learn, pyriemann und matplotlib.pyplot nachlädt (mehrere Sekunden).
+    Eigene Rechnung seit 0.5.0 (`preprocessing.mains.zapline_dss`), gleich wie `meegkit.dss.dss_line` bis auf Rundung, ohne meegkit.
+    Bis 0.4.0 der Standard, jetzt nur auf Wunsch (`remove_hum="zapline"`): Bei wenigen Kanälen verfälscht ZapLine den QRS,
+    siehe docs/netzbrumm.md. `nremove`: Zahl der entfernten Komponenten.
     """
-    try:
-        from meegkit import dss
-    except ImportError as e:
-        raise ImportError(
-            "ZapLine braucht das Paket meegkit: pip install \"vcgsuite[zapline]\". "
-            "Ohne ZapLine rechnen: use_zapline=False (filter_pipeline, filter_pipeline_dual, load_and_process)."
-        ) from e
-    raw = np.column_stack(signals)
-    clean, _ = dss.dss_line(
-        raw,
-        fline=fline,
-        sfreq=fs,
-        nremove=nremove,
-        nfft=4 * fs,
-        nkeep=None,
-        show=False,
-    )
+    clean = zapline_dss(np.column_stack(signals), fs=fs, fline=fline, nremove=nremove)
     n_harm = fs / 2 // fline
     _log.info("ZapLine: %s Hz, bis %.0f. Harmonische, nremove=%s", fline, n_harm, nremove)
     return [clean[:, i] for i in range(clean.shape[1])]
+
+
+def clean_hum(signals: list, fs: int = FS, fline: float = FLINE, remove_hum: bool | str = True) -> list:
+    """Netzbrummen nach dem Schalter `remove_hum` der Pipeline: True = `remove_mains`, "zapline" = `zapline`, False = nichts."""
+    if remove_hum is True:
+        return remove_mains(signals, fs=fs, fline=fline)
+    if remove_hum is False:
+        return signals
+    if remove_hum == "zapline":
+        return zapline(signals, fs=fs, fline=fline)
+    raise ValueError(f'remove_hum muss True, False oder "zapline" sein, nicht {remove_hum!r}')
 
 
 def hp_taps_for(fs: float, kernel_s: float = HP_KERNEL_S) -> int:
@@ -76,15 +72,22 @@ def hp_taps_for(fs: float, kernel_s: float = HP_KERNEL_S) -> int:
 
 
 def _fir_filtfilt(b: np.ndarray, x: np.ndarray, padlen: int) -> np.ndarray:
-    """Zero-phase-FIR (a = [1]); rechnerisch identisch zu `scipy.signal.filtfilt(b, [1], x, padlen=padlen)` (ungerade Fortsetzung,
-    stationärer Anfangszustand), aber ohne das lineare Gleichungssystem in `lfilter_zi` (Ordnung = Taps - 1, bei 2001 Taps ~0.3 s je Aufruf).
-    Für FIR ist der stationäre Zustand die Tail-Summe der Koeffizienten."""
+    """Zero-phase-FIR (a = [1]) wie `scipy.signal.filtfilt(b, [1], x, padlen=padlen)`: ungerade Fortsetzung, stationärer Anfangszustand.
+
+    Gerechnet als Faltung per FFT (`oaconvolve`) statt Abtastpunkt für Abtastpunkt; bei 2001 Taps etwa zehnmal schneller, gleich bis auf
+    Rundung (relativ rund 1e-12). Der stationäre Anfangszustand eines FIR heißt: vor dem ersten Wert stand immer schon dieser Wert.
+    Mit NaN/inf im Signal wird wie bisher mit `lfilter` gerechnet, die FFT würde sie über ganze Blöcke verteilen."""
     b = np.asarray(b, float)
-    zi = np.cumsum(b[::-1])[::-1][1:]
     ext = np.concatenate([2 * x[0] - x[padlen:0:-1], x, 2 * x[-1] - x[-2:-padlen - 2:-1]])
-    y, _ = lfilter(b, [1.0], ext, zi=zi * ext[0])
-    y, _ = lfilter(b, [1.0], y[::-1], zi=zi * y[-1])
-    return y[::-1][padlen:-padlen]
+
+    finite = bool(np.isfinite(ext).all())
+
+    def once(e):
+        if not finite:
+            return lfilter(b, [1.0], e, zi=np.cumsum(b[::-1])[::-1][1:] * e[0])[0]
+        return oaconvolve(np.concatenate([np.full(len(b) - 1, e[0]), e]), b, mode='valid')
+
+    return once(once(ext)[::-1])[::-1][padlen:-padlen]
 
 
 def fir_bandpass(signals: list, fs: int = FS,
@@ -117,45 +120,41 @@ def fir_bandpass(signals: list, fs: int = FS,
 ANNOTATION_HP = dict(hp_cutoff=1.5, hp_taps=201)
 
 
-def filter_pipeline_dual(signals: list, fs: int = FS, use_zapline: bool = True,
-                         fline: float = FLINE, nremove_zap: int = NREMOVE_ZAP,
+def filter_pipeline_dual(signals: list, fs: int = FS, remove_hum: bool | str = True, fline: float = FLINE,
                          lp_cutoff: float = LP_CUTOFF, lp_taps: int = LP_TAPS):
-    """ZapLine einmal, danach zwei Hochpässe: (Signale für die Annotation, Signale für die Geometrie).
+    """Netzbrummen einmal abziehen, danach zwei Hochpässe: (Signale für die Annotation, Signale für die Geometrie).
 
     Annotation: `ANNOTATION_HP` (1.5 Hz, 201 Taps). Geometrie: Standard (0.5 Hz, fs-skalierte Taps).
     """
-    if use_zapline:
-        signals = zapline(signals, fs=fs, fline=fline, nremove=nremove_zap)
+    signals = clean_hum(signals, fs=fs, fline=fline, remove_hum=remove_hum)
     ann = fir_bandpass(signals, fs=fs, lp_cutoff=lp_cutoff, lp_taps=lp_taps, **ANNOTATION_HP)
     geo = fir_bandpass(signals, fs=fs, lp_cutoff=lp_cutoff, lp_taps=lp_taps)
     return ann, geo
 
 
 def filter_pipeline(signals: list, fs: int = FS,
-                    fline: float = FLINE, nremove_zap: int = NREMOVE_ZAP,
+                    fline: float = FLINE,
                     hp_cutoff: float = HP_CUTOFF, hp_taps: int | None = HP_TAPS,
                     lp_cutoff: float = LP_CUTOFF, lp_taps: int = LP_TAPS,
-                    use_zapline: bool = True) -> list:
+                    remove_hum: bool | str = True) -> list:
     """
-    Vollständige Filterpipeline: (optional ZapLine) → FIR HP → FIR LP.
+    Vollständige Filterpipeline: (Netzbrummen abziehen) → FIR HP → FIR LP.
 
     Parameters
     ----------
     signals : list[np.ndarray]
         Rohe Signalarrays, beliebige Kanalanzahl.
-    use_zapline : bool
-        True (Default) = ZapLine (Netzfrequenz-Entfernung via DSS) läuft
-        vor dem FIR-Bandpass, wie ursprünglich. False = ZapLine wird
-        komplett übersprungen, es läuft nur noch der FIR-Bandpass. Sinnvoll
-        z. B. wenn die Aufnahme kaum Netzbrumm enthält oder `meegkit`/DSS
-        bei einer bestimmten Aufnahme Artefakte statt Verbesserung bringt.
+    remove_hum : bool | str
+        True (Default) = Netzbrummen und Harmonische vor dem FIR-Bandpass abziehen (`mains.remove_mains`).
+        "zapline" = stattdessen ZapLine (Standard bis 0.4.0). False = nur der FIR-Bandpass.
+    fline : float
+        Netzfrequenz in Hz (60 in Nordamerika).
 
     Returns
     -------
     list[np.ndarray], gefiltert, gleiche Reihenfolge.
     """
-    if use_zapline:
-        signals = zapline(signals, fs=fs, fline=fline, nremove=nremove_zap)
+    signals = clean_hum(signals, fs=fs, fline=fline, remove_hum=remove_hum)
     signals = fir_bandpass(signals, fs=fs,
                            hp_cutoff=hp_cutoff, hp_taps=hp_taps,
                            lp_cutoff=lp_cutoff, lp_taps=lp_taps)

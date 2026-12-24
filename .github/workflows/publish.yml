@@ -1,10 +1,18 @@
+# Veröffentlicht beim GitHub-Release zuerst den Rust-Kern vcgcore, dann vcgsuite (dessen Extra `rust` den Kern in genau dieser Version braucht).
+# Beide Projekte brauchen auf PyPI einen Trusted Publisher: Repo FelixKuon/vcgsuite, Workflow publish.yml, Environment pypi.
 name: publish
 
 on:
   release:
     types: [published]
 
+permissions:
+  contents: read
+
 jobs:
+  core:
+    uses: ./.github/workflows/core.yml
+
   build:
     runs-on: ubuntu-latest
     steps:
@@ -14,6 +22,17 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+
+      - name: Tag passt zu vcgsuite und vcgcore
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          python - <<'PY'
+          import os, tomllib
+          want = os.environ["TAG"].removeprefix("v")
+          have = {f: tomllib.load(open(f, "rb"))[k]["version"] for f, k in (("pyproject.toml", "project"), ("rust/Cargo.toml", "package"))}
+          assert set(have.values()) == {want}, f"Tag {want}, aber {have}"
+          PY
 
       - name: Build sdist and wheel
         run: |
@@ -26,8 +45,25 @@ jobs:
           name: dist
           path: dist/
 
+  publish-core:
+    needs: [core, build]
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: vcgcore-*
+          merge-multiple: true
+          path: dist/
+
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          skip-existing: true          # erneuter Lauf nach einem Fehler weiter unten
+
   publish:
-    needs: build
+    needs: publish-core
     runs-on: ubuntu-latest
     environment: pypi
     permissions:

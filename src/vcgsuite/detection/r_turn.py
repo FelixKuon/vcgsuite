@@ -1,6 +1,8 @@
 import numpy as np
 import pandas as pd
 
+from .._timeaxis import time_index
+
 
 def detect_r_turn(df: pd.DataFrame, r_peak_times: np.ndarray,
                   search_lo_ms: float = 5.0, search_hi_ms: float = 13.0
@@ -19,14 +21,13 @@ def detect_r_turn(df: pd.DataFrame, r_peak_times: np.ndarray,
 
     times, values = [], []
     for rpt in r_peak_times:
-        mask = (t >= rpt + search_lo_ms / 1000.0) & \
-               (t <= rpt + search_hi_ms / 1000.0)
-        if mask.sum() < 2:
+        rows = time_index(t, rpt + search_lo_ms / 1000.0, rpt + search_hi_ms / 1000.0)
+        seg = sig[rows]
+        if len(seg) < 2:
             times.append(np.nan); values.append(np.nan)
             continue
-        seg = sig[mask]
         idx = np.argmin(seg)
-        times.append(t[mask][idx])
+        times.append(t[rows][idx])
         values.append(seg[idx])
 
     r_turn_times  = np.array(times)

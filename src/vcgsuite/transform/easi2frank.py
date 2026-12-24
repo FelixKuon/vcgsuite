@@ -13,7 +13,9 @@ W = np.array([[ 0.610,  0.171,  0.000],   # X'
               [ 0.354,  0.000, -1.000],   # Y'
               [ 0.869, -0.605,  0.000]])  # Z'
 
-T = np.array([[ 1.118,  0.000, -0.109],
+# Feild, US-Patent 2002, Gl. (1)-(3). Korrektur in 0.5.0: T[0, 2] ist +0.109 (vorher -0.109), siehe CHANGELOG 0.5.0.
+# Z zählt hier wie im Patent nach hinten positiv, anders als in ecg12_to_frank.
+T = np.array([[ 1.118,  0.000,  0.109],
               [-0.051,  0.933, -0.087],
               [-1.108,  0.000,  0.772]])
 
