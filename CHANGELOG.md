@@ -1,6 +1,8 @@
 # Changelog
 
-## 0.5.0 (unveröffentlicht)
+## 0.5.0 (2026-12-24)
+
+**Zahlen ändern sich**, durch drei Korrekturen: Vorzeichen der VCG-Matrizen, Rundung der Fensterbreiten, Entfernung des Netzbrummens.
 
 **Fehlerkorrektur, die Zahlen ändert:** In allen Matrizen für die VCG-Transformation waren seit 0.1.0 einzelne Vorzeichen falsch (die Beträge
 stimmten). Jedes mit 0.1.0 bis 0.4.0 berechnete VCG ist betroffen, aus 12 Kanälen und aus EASI. Ergebnisse vor und nach 0.5.0 nicht
@@ -23,16 +25,17 @@ mischen. Wer alte Zahlen reproduzieren muss, pinnt die alte Version.
 - Neue Tests (`tests/test_transform.py`) prüfen die Matrizen gegen die gedruckten Quellen. Die Regressionsreferenz ist neu geschrieben;
   Einträge ohne VCG (`app`) sind darin gleich geblieben.
 - Beispiel-Notebooks und README-Bild neu erzeugt. Die alten Ausgaben stammten aus 0.1.0, die Unterschiede enthalten also auch die
-  Änderungen aus 0.2.0 bis 0.4.0.
+  Änderungen aus 0.2.0 bis 0.4.0. Sie sind vor dem Wechsel zu `remove_mains` entstanden, also noch mit ZapLine und alter Rundung.
 
-**Neu: genauere P-Welle, wahlweise** (Standard unverändert)
-- `vcgsuite.annotation.use_m3_p_wave(df_beats)` nach `add_global_boundaries` setzt M3 als `t_P_on/peak/off` ein, alle folgenden Merkmale
-  rechnen damit. Ohne gefundenes P stehen dort NaN, die alten Werte bleiben als `t_P_*_lib`. LUDB (60 Aufnahmen, gerade IDs, nur beschreibend):
-  `PQ_ms` im Median 98 → 156 ms, Kardiologen in Ableitung II 168 ms.
-- `add_global_boundaries` ergänzt `P_sim_m3` (Ähnlichkeit des Abschnitts vor dem QRS mit den übrigen Schlägen, `p_similarity`) und
-  `P_confirmed_m3` (M3 findet P und Ähnlichkeit ≥ 0.5). PTB-XL-Test, Anteil der Schläge mit P, Standard / M3 / bestätigt: Sinusrhythmus
-  99 / 97 / 92 %, AV-Block 1. Grades 99 / 91 / 85 %, Vorhofflimmern 99 / 86 / 29 %. Die vorab festgelegte Regel ist **nicht** erfüllt
-  (AV-Block: Untergrenze 82.0 statt 83 %), deshalb nur Zusatzspalte. Vorhofflattern wird zu 48 % bestätigt. Kein Rhythmusdetektor.
+**Fehlerkorrektur, die Zahlen ändert: Ergebnisse hängen nicht mehr vom Zeitnullpunkt und der Länge der Aufnahme ab**
+- Fensterbreiten wurden
+  als ``int(20 ms / dt)`` bzw. ``round(30 ms / dt)`` gerechnet, mit `dt` als gemessenem Median der Zeitschritte. Bei 200, 250, 500 und 1000 Hz
+  entschied dessen Rundungsfehler (~1e-13 s), ob ein Punkt mehr oder weniger zählt, ebenso bei Fenstergrenzen genau auf einem Abtastpunkt und
+  bei Marken genau zwischen zweien; ebenso der Mindestabstand der R-Zacken (99 oder 100 Abtastpunkte). Zwei echte EASI-Aufnahmen (Long-Term ST Database, je 30 min), nur der Zeitnullpunkt verschoben: T-Ende bei
+  9 bis 10 % der Schläge anders (bis 174 ms), S-Ende bei 14 bis 16 %, über 200 von 250 Merkmalsspalten betroffen; jetzt keine. Zeiten, die sich
+  um höchstens 1 µs unterscheiden, gelten als gleich (`_timeaxis.EDGE_S`). Gegenüber vorher verschiebt sich vor allem `t_S_off` um einen halben
+  Abtastpunkt (rund 90 % der Schläge); Mediane der Merkmale ändern sich kaum (`theta_QT_D` 136,0° → 135,9° bzw. 69,8° → 68,9°), einzelne
+  Schläge stärker (95. Perzentil 10°). Damit entfällt die in 0.4.0 unter „Bekannt“ genannte Rundung auf halben Abtastungen.
 
 **Netzbrummen: Standard ist `remove_mains` statt ZapLine, das ändert Zahlen** (Begründung und Messungen: `docs/netzbrumm.md`)
 - ZapLine entfernt eine ganze räumliche Komponente. Bei 3 Kanälen gehört dazu immer auch ein Teil des QRS, auch ohne jedes Brummen: auf echten
@@ -49,6 +52,22 @@ mischen. Wer alte Zahlen reproduzieren muss, pinnt die alte Version.
 - ZapLine rechnet ohne meegkit (`preprocessing.mains.zapline_dss`), dieselben Werte bis auf Rundung, 2- bis 3-mal so schnell. Das Extra `zapline`
   entfällt; meegkit braucht nur noch der Vergleichstest (Extra `vergleich`). NaN im Signal: `ValueError` statt `AssertionError`.
 - Blockweise gleich wie am Stück (`mains_margin(fs)`), 24 h mit 3 Kanälen in rund 20 s.
+
+**Neu: lange Aufnahmen**
+- `LongRecording` (`vcgsuite.long`) wertet Aufnahmen über 24 h und mehr in Blöcken zu 30 min mit 60 s Rand aus, statt das
+  ganze Signal im Speicher zu halten. 23,8 h EASI (250 Hz, 95 292 Schläge, alle Merkmale, mit Rust-Kern): 57 s und höchstens 1,5 GB mit drei
+  Blöcken gleichzeitig. Je 2 h aus zwei echten Aufnahmen: dieselben Schläge, Marken und Merkmale wie am Stück;
+  nur `P_sim_m3`/`P_confirmed_m3` vergleichen mit den Schlägen des Blocks und weichen ab.
+- `process_signals`: Filter und VCG-Transformation von `load_and_process` für Signale, die schon im Speicher liegen.
+
+**Neu: genauere P-Welle, wahlweise** (Standard unverändert)
+- `vcgsuite.annotation.use_m3_p_wave(df_beats)` nach `add_global_boundaries` setzt M3 als `t_P_on/peak/off` ein, alle folgenden Merkmale
+  rechnen damit. Ohne gefundenes P stehen dort NaN, die alten Werte bleiben als `t_P_*_lib`. LUDB (60 Aufnahmen, gerade IDs, nur beschreibend):
+  `PQ_ms` im Median 98 → 156 ms, Kardiologen in Ableitung II 168 ms.
+- `add_global_boundaries` ergänzt `P_sim_m3` (Ähnlichkeit des Abschnitts vor dem QRS mit den übrigen Schlägen, `p_similarity`) und
+  `P_confirmed_m3` (M3 findet P und Ähnlichkeit ≥ 0.5). PTB-XL-Test, Anteil der Schläge mit P, Standard / M3 / bestätigt: Sinusrhythmus
+  99 / 97 / 92 %, AV-Block 1. Grades 99 / 91 / 85 %, Vorhofflimmern 99 / 86 / 29 %. Die vorab festgelegte Regel ist **nicht** erfüllt
+  (AV-Block: Untergrenze 82.0 statt 83 %), deshalb nur Zusatzspalte. Vorhofflattern wird zu 48 % bestätigt. Kein Rhythmusdetektor.
 
 **Schneller**
 - Die Annotation rechnet alle Schläge gemeinsam (`annotation/batch.py`) und nur noch die Merkmale, über die abgestimmt wird. Die Grundlinie D
@@ -72,19 +91,6 @@ mischen. Wer alte Zahlen reproduzieren muss, pinnt die alte Version.
   30 min EASI (2104 Schläge), Merkmale: 8,6 s → 0,15 s (mit Vorzeichen der SVD-Achsen aus LAPACK etwa 0,3 s). Werte gleich bis auf 1e-9
   relativ zum größten Wert der Spalte (Test auf LUDB 157, EASI synthetisch, auch verrauscht und mit fehlenden Marken).
 - `detect_r_turn` sucht das Fenster per `searchsorted` statt mit einer Maske über das ganze Signal (linear statt quadratisch, dieselben Werte).
-- **Fehlerkorrektur, die Zahlen ändert: Ergebnisse hängen nicht mehr vom Zeitnullpunkt und der Länge der Aufnahme ab.** Fensterbreiten wurden
-  als ``int(20 ms / dt)`` bzw. ``round(30 ms / dt)`` gerechnet, mit `dt` als gemessenem Median der Zeitschritte. Bei 200, 250, 500 und 1000 Hz
-  entschied dessen Rundungsfehler (~1e-13 s), ob ein Punkt mehr oder weniger zählt, ebenso bei Fenstergrenzen genau auf einem Abtastpunkt und
-  bei Marken genau zwischen zweien; ebenso der Mindestabstand der R-Zacken (99 oder 100 Abtastpunkte). Zwei echte EASI-Aufnahmen (Long-Term ST Database, je 30 min), nur der Zeitnullpunkt verschoben: T-Ende bei
-  9 bis 10 % der Schläge anders (bis 174 ms), S-Ende bei 14 bis 16 %, über 200 von 250 Merkmalsspalten betroffen; jetzt keine. Zeiten, die sich
-  um höchstens 1 µs unterscheiden, gelten als gleich (`_timeaxis.EDGE_S`). Gegenüber vorher verschiebt sich vor allem `t_S_off` um einen halben
-  Abtastpunkt (rund 90 % der Schläge); Mediane der Merkmale ändern sich kaum (`theta_QT_D` 136,0° → 135,9° bzw. 69,8° → 68,9°), einzelne
-  Schläge stärker (95. Perzentil 10°). Damit entfällt die in 0.4.0 unter „Bekannt“ genannte Rundung auf halben Abtastungen.
-- **Lange Aufnahmen: `LongRecording`** (`vcgsuite.long`) wertet Aufnahmen über 24 h und mehr in Blöcken zu 30 min mit 60 s Rand aus, statt das
-  ganze Signal im Speicher zu halten. 23,8 h EASI (250 Hz, 95 292 Schläge, alle Merkmale, mit Rust-Kern): 57 s und höchstens 1,5 GB mit drei
-  Blöcken gleichzeitig. Je 2 h aus zwei echten Aufnahmen: dieselben Schläge, Marken und Merkmale wie am Stück;
-  nur `P_sim_m3`/`P_confirmed_m3` vergleichen mit den Schlägen des Blocks und weichen ab.
-- `process_signals`: Filter und VCG-Transformation von `load_and_process` für Signale, die schon im Speicher liegen.
 
 ## 0.4.0 (2026-12-10)
 
