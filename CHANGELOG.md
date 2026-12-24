@@ -59,7 +59,7 @@ mischen. Wer alte Zahlen reproduzieren muss, pinnt die alte Version.
 - **Fehlerkorrektur, die Zahlen ändert: Ergebnisse hängen nicht mehr vom Zeitnullpunkt und der Länge der Aufnahme ab.** Fensterbreiten wurden
   als ``int(20 ms / dt)`` bzw. ``round(30 ms / dt)`` gerechnet, mit `dt` als gemessenem Median der Zeitschritte. Bei 200, 250, 500 und 1000 Hz
   entschied dessen Rundungsfehler (~1e-13 s), ob ein Punkt mehr oder weniger zählt, ebenso bei Fenstergrenzen genau auf einem Abtastpunkt und
-  bei Marken genau zwischen zweien. Zwei echte EASI-Aufnahmen (Long-Term ST Database, je 30 min), nur der Zeitnullpunkt verschoben: T-Ende bei
+  bei Marken genau zwischen zweien; ebenso der Mindestabstand der R-Zacken (99 oder 100 Abtastpunkte). Zwei echte EASI-Aufnahmen (Long-Term ST Database, je 30 min), nur der Zeitnullpunkt verschoben: T-Ende bei
   9 bis 10 % der Schläge anders (bis 174 ms), S-Ende bei 14 bis 16 %, über 200 von 250 Merkmalsspalten betroffen; jetzt keine. Zeiten, die sich
   um höchstens 1 µs unterscheiden, gelten als gleich (`_timeaxis.EDGE_S`). Gegenüber vorher verschiebt sich vor allem `t_S_off` um einen halben
   Abtastpunkt (rund 90 % der Schläge); Mediane der Merkmale ändern sich kaum (`theta_QT_D` 136,0° → 135,9° bzw. 69,8° → 68,9°), einzelne

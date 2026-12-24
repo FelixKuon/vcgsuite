@@ -297,7 +297,7 @@ def add_global_boundaries(df_beats: pd.DataFrame, df_analysis: pd.DataFrame, vcg
     if vcg_cols is None:
         vcg_cols = ("Xg", "Yg", "Zg") if all(c in df_analysis for c in ("Xg", "Yg", "Zg")) else ("X", "Y", "Z")
     t = df_analysis["Time"].to_numpy(float)
-    fs = float(df_analysis.attrs.get("fs") or 1.0 / np.median(np.diff(t)))
+    fs = float(df_analysis.attrs.get("fs") or round(1.0 / np.median(np.diff(t)), 4))    # 250,0000 statt 249,99999: int(0.02 * fs)
     V = df_analysis[list(vcg_cols)].to_numpy(float)
     out = df_beats.copy()
     R = out["t_R_peak+"].to_numpy(float)

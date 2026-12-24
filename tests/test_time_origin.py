@@ -1,6 +1,7 @@
 """Dieselben Herzschläge geben dieselben Zahlen, egal wo die Zeitachse beginnt und wie lang die Aufnahme ist (`_timeaxis.EDGE_S`)."""
 
 import numpy as np
+import pandas as pd
 import pytest
 
 import vcgsuite as ecg
@@ -16,6 +17,18 @@ def test_samples_do_not_depend_on_length_or_origin(fs):
     for ms in (10, 15, 20, 30, 50, 60, 380):
         assert {samples(ms, dt) for dt in dts} == {round(round(ms * fs / 1000, 4))}
         assert {samples(ms, dt, truncate=True) for dt in dts} == {int(round(ms * fs / 1000, 4))}
+
+
+def test_r_peaks_do_not_depend_on_time_origin():
+    """Mindestabstand 400 ms: Zacken in genau 100 Abtastpunkten Abstand (250 Hz) überall gleich behandeln."""
+    n = 60 * 250
+    a = np.zeros(n)
+    a[250::100] = 1.0 + 0.1 * (np.arange(len(a[250::100])) % 2)
+    found = [ecg.detect_r_peaks(pd.DataFrame({"Time": (np.arange(n) + off * 250) / 250, "A_abs": a}))[0] - off
+             for off in (0, 7, 600, 1740, 40000, 80000)]
+    for f in found:
+        np.testing.assert_allclose(f, found[0], atol=1e-6)
+    assert len(found[0]) == len(a[250::100])
 
 
 @pytest.fixture(scope="module", params=["easi", "ludb"])
