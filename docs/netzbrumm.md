@@ -120,7 +120,7 @@ Schläge, davon Median / 95. Perzentil über die Ausschnitte. Gerechnet mit der 
 | Atemfrequenz, 1/min (ein Wert je Ausschnitt) | 0,25 / 12 | 0 / 6 | 0,5 / 12 | 0 / 0 |
 
 `remove_mains` am echten Brummen allein: überall 0 (T-Ende nach T3 höchstens 0,06 ms). Damit ist K5 bei 250 Hz auch an echten Daten erfüllt. Der Vergleich
-bei 500 Hz unten wurde mit der Fensterkorrektur wiederholt; die Aussage bleibt gleich, die Zahlen ändern sich um höchstens 3 ms.
+bei 500 Hz unten wurde mit der Fensterkorrektur an 5 der 6 Personen wiederholt: gleiche Aussage, Mittelwerte um höchstens 3 ms anders.
 
 **Zu K5 bei 500 Hz.** Der Abzug nimmt auch den 50-Hz-Anteil des Rauschens weg, und die Marken aus den Ableitungen reagieren darauf. Gemessen am
 selben EKG **ohne** Rauschen werden sie dadurch weder besser noch schlechter (T_off im Mittel 11,9 statt 12,2 ms daneben, T_on 10,2 statt 9,9). Mit 200 µV Brummen: T_off
