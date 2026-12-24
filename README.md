@@ -27,8 +27,6 @@ pip install -e ".[viz,dev]"
 - `rust` — Rechenkern `vcgcore`: Merkmale je Schlag (`loop_table`), globale Wellengrenzen und R-Zacken-Schwelle deutlich schneller, dieselben
   Werte bis auf Rundung. Ohne ihn rechnet Python. Ab 0.5.0 von PyPI: `pip install "vcgsuite[rust]"`; aus dem Quelltext:
   `pip install ./rust` (braucht Rust).
-- `zapline` — nur noch für den Vergleichstest: installiert meegkit. ZapLine (Standard in `load_and_process`, `filter_pipeline` und
-  `filter_pipeline_dual`) rechnet seit 0.5.0 ohne meegkit, dieselben Werte bis auf Rundung.
 - `viz` — Plotly für die Visualisierungsmodule (`vcgsuite.viz`)
 - `dev` — pytest für die Test-Suite
 
@@ -63,7 +61,7 @@ print(resp.rpm, resp.used, resp.agree, resp.hr_ok)   # siehe docs/atemfrequenz.m
 | Modul | Inhalt |
 |---|---|
 | `vcgsuite.io` | Laden von EASI- und 12-Kanal-Rohdaten (`load_easi`, `load_ecg12`) |
-| `vcgsuite.preprocessing` | ZapLine (Netzfrequenz) + FIR-Filterpipeline; Zwei-Signal-Filter (`filter_pipeline_dual`: Annotation 1.5 Hz, Geometrie 0.5 Hz) |
+| `vcgsuite.preprocessing` | Netzbrummen abziehen (`remove_mains`) + FIR-Filterpipeline; Zwei-Signal-Filter (`filter_pipeline_dual`: Annotation 1.5 Hz, Geometrie 0.5 Hz) |
 | `vcgsuite.transform` | EASI→Frank-XYZ und 12-Kanal→Frank-XYZ (IDT/KORS/QLSV/PLSV) |
 | `vcgsuite.pipeline` | Ende-zu-Ende-Orchestrator (`load_and_process`) |
 | `vcgsuite.kinematics` | Frenet-Serret-Kinematik (Geschwindigkeit, Krümmung, Torsion) |
@@ -86,7 +84,7 @@ In `examples/notebooks/`:
 1. [`01_load_filter_annotate_visualize.ipynb`](examples/notebooks/01_load_filter_annotate_visualize.ipynb) — ausführlicher, gegen eine eigene Aufnahme (`sample_data/`, lokal, nicht versioniert): Laden, Filtern, VCG-Transformation, Kinematik, R-Peak-Erkennung, Beat-Annotation, 2D-/3D-Visualisierung
 2. [`02_feature_extraction.ipynb`](examples/notebooks/02_feature_extraction.ipynb) — P-/QRS-/T-Loop-Features, HRV-Kennwerte, EDR
 
-Zum Ausführen: `pip install -e ".[zapline,viz,notebooks]"`, dann
+Zum Ausführen: `pip install -e ".[viz,notebooks]"`, dann
 `jupyter lab examples/notebooks/`. Pfad zur Beispieldatei ggf. in der
 jeweils ersten Code-Zelle anpassen.
 
@@ -109,17 +107,19 @@ Algorithmus (gepoolte Konsens-GT-Bewertung, Lead-Spread-vs-Detektionsfehler-
 Korrelation) — eine offene, noch nicht abschließend geklärte Hypothese, hier
 als Zwischenstand dokumentiert.
 
-Zum Ausführen: `pip install -e ".[zapline,viz,notebooks,validation]"` — die
+Zum Ausführen: `pip install -e ".[viz,notebooks,validation]"` — die
 `validation`-Gruppe installiert `wfdb` (PhysioNet-Rohdaten), `scikit-learn`/
 `joblib` (RF-Hybrid-Teil). Erwartet die LUDB-Rohdaten lokal unter
 `<Projektordner>/lobachevsky-university-electrocardiography-database-1.0.1/`
 (wie `sample_data/` nicht versioniert), gemeinsame Hilfsfunktionen in
-[`notebooks/ludb_common.py`](notebooks/ludb_common.py).
+[`notebooks/ludb_common.py`](notebooks/ludb_common.py). Die gespeicherten
+Ausgaben beider Notebooks stammen aus älteren Versionen mit ZapLine; der Vergleich mit
+`remove_mains` steht in [`docs/netzbrumm.md`](docs/netzbrumm.md#wellengrenzen-gegen-ludb).
 
 ## Ausführliche Dokumentation
 
 - [`docs/vcg_analysis_pipeline.md`](docs/vcg_analysis_pipeline.md) — Laden, Filtern, VCG-Transformation
-- [`docs/netzbrumm.md`](docs/netzbrumm.md) — Netzbrummen: was ZapLine bei wenigen Kanälen anrichtet, `remove_mains`, Vergleich
+- [`docs/netzbrumm.md`](docs/netzbrumm.md) — Netzbrummen: `remove_mains`, Vergleich der Verfahren und warum ZapLine entfallen ist
 - [`docs/vcg_beat_annotation.md`](docs/vcg_beat_annotation.md) — Frenet-Serret-Beat-Annotation, Fenstergrenzen
 - [`docs/global_delineation.md`](docs/global_delineation.md) — globale Wellengrenzen Q3/T3/M3: Prinzip und Validierung
 - [`docs/atemfrequenz.md`](docs/atemfrequenz.md) — Atemfrequenz: Suchbereich nach Herzfrequenz, Kombination (CCA), Bestätigung, Prüfung — mit Begründung und Belegen
@@ -184,7 +184,7 @@ Bekannte, bewusst nicht aufgelöste Einschränkungen:
 ## Tests
 
 ```bash
-pip install -e ".[dev,zapline]"
+pip install -e ".[dev]"
 pytest
 ```
 

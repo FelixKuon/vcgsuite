@@ -34,12 +34,18 @@ mischen. Wer alte Zahlen reproduzieren muss, pinnt die alte Version.
   99 / 97 / 92 %, AV-Block 1. Grades 99 / 91 / 85 %, Vorhofflimmern 99 / 86 / 29 %. Die vorab festgelegte Regel ist **nicht** erfüllt
   (AV-Block: Untergrenze 82.0 statt 83 %), deshalb nur Zusatzspalte. Vorhofflattern wird zu 48 % bestätigt. Kein Rhythmusdetektor.
 
-**Netzbrummen** (Standard unverändert, siehe `docs/netzbrumm.md`)
-- ZapLine rechnet ohne meegkit (`preprocessing.mains.zapline_dss`), dieselben Werte bis auf Rundung, etwa 2- bis 3-mal so schnell. Das Extra `zapline`
-  wird nur noch für den Vergleichstest gebraucht. NaN im Signal: `ValueError` statt `AssertionError`.
-- Neu, wahlweise: `preprocessing.remove_mains(signals, fs, fline)` zieht je Kanal einen Sinus ab, geschätzt aus den ruhigen Abschnitten. Fehler auf
-  echten EASI-Aufnahmen (LTST, 15 Aufnahmen) unter 2 µV, ZapLine dort im Median 32 µV, auch ohne nennenswertes Brummen. Blockweise
-  rechenbar (`mains_margin(fs)`), 24 h mit 3 Kanälen in 15 s.
+**Netzbrummen: `remove_mains` ersetzt ZapLine, ändert Zahlen** (Begründung und Messungen: `docs/netzbrumm.md`)
+- ZapLine entfernt eine ganze räumliche Komponente. Bei 3 Kanälen gehört dazu immer auch ein Teil des QRS, auch ohne jedes Brummen: auf echten
+  EASI-Aufnahmen (LTST, 15 Aufnahmen) im Median 32 µV Fehler, höchstens 309 µV. `preprocessing.remove_mains(signals, fs, fline)` zieht je Kanal
+  einen Sinus ab, dessen Stärke und Phase es laufend aus den ruhigen Abschnitten schätzt: dort höchstens 2 µV. Am Anfang und Ende einer
+  Aufnahme (2 s) bis 4,5 µV.
+- **Wirkung**, zwei echte EASI-Aufnahmen über je 1 h, Unterschied je Schlag (Median / 95. Perzentil): R-Amplitude 1 bis 5 % / 7 bis 11 %, Rotation
+  1 bis 3,5° / 4 bis 7°, QRS-T-Winkel 3 bis 5° / 54 bis 71°, QRS-Dauer 6 bis 8 ms / 20 bis 24 ms. Die Wellengrenzen treffen die Marken der
+  LUDB praktisch gleich gut wie vorher (F1 höchstens 1 Prozentpunkt niedriger).
+- **Entfallen:** `preprocessing.zapline`, die Parameter `use_zapline` und `nremove_zap`, das Extra `zapline` und damit meegkit. Neuer Schalter:
+  `remove_hum` (Standard `True`) in `load_and_process`, `process_signals`, `filter_pipeline`, `filter_pipeline_dual`; `use_zapline=False` heißt jetzt
+  `remove_hum=False`. Alte Argumente führen zu einem `TypeError`. In Ländern mit 60 Hz `fline=60` setzen.
+- Blockweise gleich wie am Stück (`mains_margin(fs)`), 24 h mit 3 Kanälen in rund 20 s.
 
 **Schneller**
 - Die Annotation rechnet alle Schläge gemeinsam (`annotation/batch.py`) und nur noch die Merkmale, über die abgestimmt wird. Die Grundlinie D
@@ -73,8 +79,8 @@ mischen. Wer alte Zahlen reproduzieren muss, pinnt die alte Version.
   Schläge stärker (95. Perzentil 10°). Damit entfällt die in 0.4.0 unter „Bekannt“ genannte Rundung auf halben Abtastungen.
 - **Lange Aufnahmen: `LongRecording`** (`vcgsuite.long`) wertet Aufnahmen über 24 h und mehr in Blöcken zu 30 min mit 60 s Rand aus, statt das
   ganze Signal im Speicher zu halten. 23,8 h EASI (250 Hz, 95 292 Schläge, alle Merkmale, mit Rust-Kern): 57 s und höchstens 1,5 GB mit drei
-  Blöcken gleichzeitig. Je 2 h aus zwei echten Aufnahmen: dieselben Schläge, Marken und Merkmale wie am Stück (ohne ZapLine verglichen);
-  `P_sim_m3`/`P_confirmed_m3` vergleichen mit den Schlägen des Blocks und weichen ab, ebenso ZapLine (Komponente je Block).
+  Blöcken gleichzeitig. Je 2 h aus zwei echten Aufnahmen: dieselben Schläge, Marken und Merkmale wie am Stück;
+  nur `P_sim_m3`/`P_confirmed_m3` vergleichen mit den Schlägen des Blocks und weichen ab.
 - `process_signals`: Filter und VCG-Transformation von `load_and_process` für Signale, die schon im Speicher liegen.
 
 ## 0.4.0 (2026-12-10)

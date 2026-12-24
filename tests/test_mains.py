@@ -1,13 +1,10 @@
-"""Netzbrummen: eigene ZapLine gegen meegkit, `remove_mains` gegen bekannte Wahrheit (alles synthetisch)."""
-
-import contextlib
-import io
+"""Netzbrummen: `remove_mains` gegen bekannte Wahrheit (alles synthetisch)."""
 
 import numpy as np
 import pytest
 
 from vcgsuite.preprocessing.filter import fir_bandpass
-from vcgsuite.preprocessing.mains import mains_margin, remove_mains, zapline_dss
+from vcgsuite.preprocessing.mains import mains_margin, remove_mains
 
 
 def _ecg(fs, dur, n_ch, seed=0, noise=0.005):
@@ -43,32 +40,6 @@ def _filt(x, fs):
 
 def _rms_uv(e):
     return 1000 * np.sqrt((e ** 2).mean())
-
-
-@pytest.mark.parametrize("fs,fline,n_ch,nremove,n", [(250, 50, 3, 1, 5000), (250, 60, 3, 1, 5001), (500, 50, 8, 1, 5000),
-                                                     (500, 60, 8, 2, 4999), (1000, 50, 5, 3, 12000), (360, 60, 2, 1, 7200)])
-def test_zapline_equals_meegkit(fs, fline, n_ch, nremove, n):
-    dss = pytest.importorskip("meegkit.dss", reason="Referenz für ZapLine")
-    x = _ecg(fs, n / fs + 1, n_ch)[0][:n] + _hum(fs, n, n_ch, fline)
-    with contextlib.redirect_stdout(io.StringIO()):
-        want = dss.dss_line(x.copy(), fline, fs, nremove=nremove, nfft=4 * fs)[0]
-    np.testing.assert_allclose(zapline_dss(x, fs, fline, nremove), want, rtol=0, atol=1e-10 * x.std())
-
-
-def test_zapline_dependent_channels():
-    """Zwölf Kanäle haben nur Rang 8: die abhängigen dürfen nichts verändern."""
-    dss = pytest.importorskip("meegkit.dss", reason="Referenz für ZapLine")
-    x = _ecg(500, 10, 2)[0] + _hum(500, 5000, 2)
-    x = np.column_stack([x, x[:, 1] - x[:, 0], -(x[:, 0] + x[:, 1]) / 2])
-    with contextlib.redirect_stdout(io.StringIO()):
-        want = dss.dss_line(x.copy(), 50, 500, nremove=1, nfft=2000)[0]
-    np.testing.assert_allclose(zapline_dss(x, 500), want, rtol=0, atol=1e-9 * x.std())
-
-
-def test_zapline_flat_and_nan():
-    assert np.all(zapline_dss(np.ones((1000, 3)), 250) == 0)
-    with pytest.raises(ValueError, match="NaN"):
-        zapline_dss(np.full((1000, 3), np.nan), 250)
 
 
 @pytest.mark.parametrize("fs", [250, 500])
@@ -144,3 +115,28 @@ def test_remove_mains_scale_input_and_edge_cases():
     np.testing.assert_array_equal(_clean(x[:5], fs), x[:5])                           # zu kurz
     np.testing.assert_array_equal(_clean(x, 100), x)                                  # Netzfrequenz ab Nyquist
     assert remove_mains([], fs) == []
+
+
+@pytest.mark.parametrize("fs", [250, 500])
+def test_flat_line_stays_flat(fs):
+    """Elektrode ab: in der Nulllinie wird nichts abgezogen, daneben stimmt das Ergebnis, die R-Zacken-Suche findet dort nichts."""
+    x, _ = _ecg(fs, 60, 3)
+    hum = _hum(fs, len(x), 3)
+    a, b = 20 * fs, 40 * fs
+    x[a:b] = hum[a:b] = 0
+    y = _clean(x + hum, fs)
+    assert np.array_equal(y[a:b], x[a:b])
+    live = np.r_[2 * fs:a - fs, b + fs:len(x) - 2 * fs]
+    assert _rms_uv((_filt(y, fs) - _filt(x, fs))[live]) < 2.0
+    edge = np.r_[a - fs // 5:a, b:b + fs // 5]
+    assert _rms_uv((y - x)[edge]) < 0.25 * _rms_uv(hum[edge])
+
+
+def test_one_flat_channel_does_not_stop_the_others():
+    x, _ = _ecg(250, 40, 3)
+    hum = _hum(250, len(x), 3)
+    x[2500:7500, 0] = 0.3
+    hum[2500:7500, 0] = 0
+    y = _clean(x + hum, 250)
+    assert np.all(y[2500:7500, 0] == 0.3)
+    assert _rms_uv((_filt(y, 250) - _filt(x, 250))[1000:-1000, 1:]) < 2.0

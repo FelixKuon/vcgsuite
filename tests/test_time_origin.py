@@ -35,8 +35,8 @@ def test_r_peaks_do_not_depend_on_time_origin():
 def signal(request, tmp_path_factory):
     d = tmp_path_factory.mktemp("origin")
     if request.param == "easi":
-        return ecg.load_and_process(str(_synth_easi_csv(d)), mode="easi", use_zapline=False)
-    return ecg.load_and_process(str(_ludb_csv(d)), mode="12ch", fs=500, use_zapline=False)
+        return ecg.load_and_process(str(_synth_easi_csv(d)), mode="easi", remove_hum=False)
+    return ecg.load_and_process(str(_ludb_csv(d)), mode="12ch", fs=500, remove_hum=False)
 
 
 def _all(df, start):

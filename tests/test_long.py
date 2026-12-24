@@ -10,7 +10,7 @@ from vcgsuite.annotation import add_global_boundaries
 from vcgsuite.features.loop import geometry_frame, loop_table
 from vcgsuite.long import LongRecording
 
-BLOCK = dict(block_s=100.0, margin_s=25.0, use_zapline=False)      # ZapLine hängt vom Block ab, deshalb hier aus
+BLOCK = dict(block_s=100.0, margin_s=25.0)
 
 
 @pytest.fixture(scope="module")
@@ -21,7 +21,7 @@ def easi(tmp_path_factory):
 @pytest.fixture(scope="module")
 def whole(easi):
     """Dieselbe Kette am Stück."""
-    df, _ = ecg.compute_vcg_kinematics(ecg.load_and_process(str(easi), mode="easi", use_zapline=False))
+    df, _ = ecg.compute_vcg_kinematics(ecg.load_and_process(str(easi), mode="easi"))
     r, _ = ecg.detect_r_peaks(df)
     ann = ecg.annotate_all_beats(df, r, ecg.detect_r_turn(df, r)[0])
     rot = ecg.compute_beat_rotation(ann, df)
@@ -87,7 +87,7 @@ def test_per_block_and_skipped_blocks(easi):
 
 def test_constant_signal_and_bad_arguments():
     with pytest.raises(ValueError, match="Keine Herzschläge"):
-        LongRecording(np.zeros((250 * 60, 3)), "easi", 250, use_zapline=False).analyze()
+        LongRecording(np.zeros((250 * 60, 3)), "easi", 250).analyze()
     with pytest.raises(ValueError):
         LongRecording(np.zeros((10, 3)), "1ch")
     with pytest.raises(ValueError):
@@ -96,7 +96,7 @@ def test_constant_signal_and_bad_arguments():
 
 def test_12_leads(tmp_path):
     path = _ludb_csv(tmp_path)
-    rec = LongRecording.from_file(path, "12ch", 500, use_zapline=False)
-    df = ecg.load_and_process(str(path), mode="12ch", fs=500, use_zapline=False)
+    rec = LongRecording.from_file(path, "12ch", 500)
+    df = ecg.load_and_process(str(path), mode="12ch", fs=500)
     np.testing.assert_allclose(rec.window(2, 4)["Xg"], df["Xg"][1000:2001], atol=1e-6)
     assert len(rec.analyze().table) == len(rec.analyze(features=False).annotations) > 5

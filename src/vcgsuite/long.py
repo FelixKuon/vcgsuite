@@ -9,10 +9,9 @@ Blöcken (`BLOCK_S`) mit Rand auf beiden Seiten (`MARGIN_S`); behalten werden nu
 
 Das Rohsignal liegt in einer temporären Datei ohne Namen (verschwindet mit dem Objekt; 24 h EASI bei 250 Hz: 0,5 GB), nicht im Arbeitsspeicher.
 
-Was gleich bleibt und was nicht, gegenüber der Rechnung am Stück: Filter, Wellengrenzen, Merkmale und Grundlinien hängen nur von der Umgebung
-eines Schlags ab; der Rand ist dafür reichlich. Von der ganzen Aufnahme hängen ab: ZapLine (Komponente je Block statt einmal) und `P_sim_m3`
-(Vergleich mit den Schlägen des Blocks). Für beides ist der Block bei langen Aufnahmen eher die bessere Bezugsgröße, weil sich Elektrodenlage und
-Störungen über Stunden ändern. Die Zeitachse beginnt in jedem Block bei 0, damit Fenster in ms überall auf dieselbe Zahl Abtastpunkte runden.
+Was gleich bleibt und was nicht, gegenüber der Rechnung am Stück: Brumm-Entfernung, Filter, Wellengrenzen, Merkmale und Grundlinien hängen nur von der Umgebung
+eines Schlags ab; der Rand ist dafür reichlich. Von der ganzen Aufnahme hängt nur `P_sim_m3` ab (Vergleich mit den Schlägen des Blocks). Dafür
+ist der Block bei langen Aufnahmen eher die bessere Bezugsgröße, weil sich die Elektrodenlage über Stunden ändert. Die Zeitachse beginnt in jedem Block bei 0, damit Fenster in ms überall auf dieselbe Zahl Abtastpunkte runden.
 """
 
 from __future__ import annotations

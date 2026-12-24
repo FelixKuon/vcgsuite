@@ -8,8 +8,7 @@
 #  (pytest.skip), statt fehlzuschlagen.
 #
 #  Nur ein kurzes Zeitfenster (`DURATION_S`) wird verarbeitet, damit die
-#  Test-Suite schnell bleibt (ZapLine/DSS auf 6 Minuten Rohdaten wäre für
-#  einen Unit-Test unnötig langsam).
+#  Test-Suite schnell bleibt.
 # ══════════════════════════════════════════════════════════════════════════
 
 from pathlib import Path

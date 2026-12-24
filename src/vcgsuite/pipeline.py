@@ -30,19 +30,20 @@ from .config import FS, LEAD_ORDER
 from .utils import parse_subject_id
 from .io.easi import load_easi
 from .io.ecg12 import load_ecg12
-from .preprocessing.filter import filter_pipeline, fir_bandpass, zapline, ANNOTATION_HP
+from .preprocessing.filter import fir_bandpass, ANNOTATION_HP
+from .preprocessing.mains import remove_mains
 from .transform.easi2frank import easi_to_frank_xyz
 from .transform.ecg12_to_frank import ecg12_to_frank_xyz
 
 
 def process_signals(raw_signals: list, t: np.ndarray, mode: str, fs: int = FS, *, lead_order: list = LEAD_ORDER,
-                    transform: str = "IDT", use_zapline: bool = True, fline: float = 50.0, nremove_zap: int = 1,
+                    transform: str = "IDT", remove_hum: bool = True, fline: float = 50.0,
                     hp_cutoff: float = 0.5, hp_taps: int | None = None, lp_cutoff: float = 37.5, lp_taps: int = 21) -> pd.DataFrame:
-    """Rohsignale im Speicher → `df_analysis`: ZapLine, FIR-Hochpass und -Tiefpass, VCG-Transformation. Parameter und Spalten wie bei
+    """Rohsignale im Speicher → `df_analysis`: Netzbrummen abziehen, FIR-Hochpass und -Tiefpass, VCG-Transformation. Parameter und Spalten wie bei
     `load_and_process`; `raw_signals` in der Reihenfolge V_IS, V_ES, V_AS (EASI) bzw. `lead_order` (12 Kanäle)."""
     # Annotation läuft auf dem Legacy-Hochpass (ANNOTATION_HP), die Geometrie auf dem 0.5-Hz-Signal
-    # (hp_cutoff/hp_taps) -- LUDB-Neuvalidierung 2026-10-12. ZapLine nur einmal.
-    base = zapline(raw_signals, fs=fs, fline=fline, nremove=nremove_zap) if use_zapline else raw_signals
+    # (hp_cutoff/hp_taps) -- LUDB-Neuvalidierung 2026-10-12. Netzbrummen nur einmal abziehen.
+    base = remove_mains(raw_signals, fs=fs, fline=fline) if remove_hum else raw_signals
     signals = fir_bandpass(base, fs=fs, lp_cutoff=lp_cutoff, lp_taps=lp_taps, **ANNOTATION_HP)
     signals_geo = fir_bandpass(base, fs=fs, hp_cutoff=hp_cutoff, hp_taps=hp_taps,
                                lp_cutoff=lp_cutoff, lp_taps=lp_taps)
@@ -86,9 +87,8 @@ def load_and_process(
     transform: str = "IDT",                       # "IDT"|"KORS"|"QLSV"|"PLSV"
 
     # ── Filterparameter
-    use_zapline: bool = True,
+    remove_hum: bool = True,
     fline: float = 50.0,
-    nremove_zap: int = 1,
     hp_cutoff: float = 0.5,
     hp_taps: int | None = None,
     lp_cutoff: float = 37.5,
@@ -101,7 +101,7 @@ def load_and_process(
     Ende-zu-Ende Pipeline für die VCG-Vorverarbeitung: Rohdatei laden
     (`vcgsuite.io.easi.load_easi()` bzw. `vcgsuite.io.ecg12.load_ecg12()`)
     → filtern (`vcgsuite.preprocessing.filter.filter_pipeline()`:
-    ZapLine → FIR-Hochpass → FIR-Tiefpass) → VCG-Transformation
+    Netzbrummen abziehen → FIR-Hochpass → FIR-Tiefpass) → VCG-Transformation
     (`vcgsuite.transform.easi2frank.easi_to_frank_xyz()` bzw.
     `vcgsuite.transform.ecg12_to_frank.ecg12_to_frank_xyz()`) →
     zusammengesetztes `df_analysis` mit gesetzten `attrs` (u. a. `fs`, das
@@ -131,13 +131,11 @@ def load_and_process(
         Reihenfolge der 8 unabhängigen Leads für 12-Kanal.
     transform : str
         Inversmatrix für 12-Kanal → VCG: "IDT" | "KORS" | "QLSV" | "PLSV"
-    use_zapline : bool
-        True (Default) = ZapLine läuft vor dem FIR-Bandpass. False =
-        ZapLine wird übersprungen, es läuft nur der FIR-Bandpass.
+    remove_hum : bool
+        True (Default) = Netzbrummen vor dem FIR-Bandpass abziehen (`preprocessing.remove_mains`,
+        docs/netzbrumm.md). False = nur der FIR-Bandpass.
     fline : float
-        Netzfrequenz für ZapLine in Hz (nur relevant wenn use_zapline=True).
-    nremove_zap : int
-        DSS-Komponenten für ZapLine (nur relevant wenn use_zapline=True).
+        Netzfrequenz in Hz (60 in Nordamerika); nur mit remove_hum=True von Bedeutung.
     hp_cutoff / lp_cutoff : float
         Grenzfrequenzen FIR-Hochpass / Tiefpass in Hz (Hochpass-Default 0.5 Hz seit 2026-10-12;
         frühere Pipeline: 1.5 Hz mit 201 Taps).
@@ -197,15 +195,15 @@ def load_and_process(
     # ─────────────────────────────────────────────
     #  2. FILTERN UND TRANSFORMIEREN  (process_signals)
     # ─────────────────────────────────────────────
-    if use_zapline:
-        print(f"  [Filter] ZapLine {fline} Hz  →  Annotation HP {ANNOTATION_HP['hp_cutoff']} Hz, "
+    if remove_hum:
+        print(f"  [Filter] Netzbrummen {fline} Hz  →  Annotation HP {ANNOTATION_HP['hp_cutoff']} Hz, "
               f"Geometrie HP {hp_cutoff} Hz / LP {lp_cutoff} Hz")
     else:
-        print(f"  [Filter] ZapLine übersprungen (use_zapline=False)  →  Annotation HP {ANNOTATION_HP['hp_cutoff']} Hz, "
+        print(f"  [Filter] Netzbrummen bleibt (remove_hum=False)  →  Annotation HP {ANNOTATION_HP['hp_cutoff']} Hz, "
               f"Geometrie HP {hp_cutoff} Hz / LP {lp_cutoff} Hz")
 
     df_analysis = process_signals(raw_signals, t, mode, fs, lead_order=lead_order, transform=transform,
-                                  use_zapline=use_zapline, fline=fline, nremove_zap=nremove_zap,
+                                  remove_hum=remove_hum, fline=fline,
                                   hp_cutoff=hp_cutoff, hp_taps=hp_taps, lp_cutoff=lp_cutoff, lp_taps=lp_taps)
     print("  [VCG]    " + ("EASI → Frank XYZ  (W · T)" if mode == "easi" else f"12 Kanäle → XYZ ({transform})"))
 

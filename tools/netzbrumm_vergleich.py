@@ -12,13 +12,14 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from scipy import fft as sfft
 from scipy.ndimage import uniform_filter1d
-from scipy.signal import filtfilt, find_peaks, iirnotch, welch
+from scipy.signal import filtfilt, find_peaks, iirnotch, lfilter, welch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tests"))
 from test_regression import _ludb_csv                                                      # noqa: E402
 from vcgsuite.preprocessing.filter import fir_bandpass                                      # noqa: E402
-from vcgsuite.preprocessing.mains import _line_gain, _pca, _period_mean, remove_mains, zapline_dss   # noqa: E402
+from vcgsuite.preprocessing.mains import _period_mean, remove_mains   # noqa: E402
 from vcgsuite.transform.easi2frank import T, W                                             # noqa: E402
 from vcgsuite.transform.ecg12_to_frank import MATRICES                                      # noqa: E402
 
@@ -70,6 +71,73 @@ def brummen(lage, n, fs, n_ch, seed):
     if lage == "Sprung":
         h *= rng.uniform(0.05, 1, (4, n_ch))[np.minimum(4 * np.arange(n) // n, 3)]
     return h
+
+
+# ── ZapLine (bis 0.4.0 Standard in vcgsuite, seit 0.5.0 nur noch hier zum Vergleich) ──────────────────────────────────────────────────────────────────
+# Rechenweg nach meegkit.dss.dss_line (https://github.com/nbara/python-meegkit), Copyright (c) 2019, nbara, BSD-3-Clause:
+#
+# Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following
+# conditions are met: 1. Redistributions of source code must retain the above copyright notice, this list of conditions and the
+# following disclaimer. 2. Redistributions in binary form must reproduce the above copyright notice, this list of conditions and
+# the following disclaimer in the documentation and/or other materials provided with the distribution. 3. Neither the name of the
+# copyright holder nor the names of its contributors may be used to endorse or promote products derived from this software without
+# specific prior written permission.
+# THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT
+# NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL
+# THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+# (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+# INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE
+# OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+def _line_gain(n: int, fs: float, fline: float) -> np.ndarray:
+    """Verstärkung des Schmalbandfilters um fline und alle Harmonischen (Gauß, rund 1 Hz breit), für `rfft`."""
+    f = np.fft.fftfreq(n, 1.0 / fs)
+    s = (2 * np.pi - 1) / (4 * np.pi)
+    g = np.zeros(n)
+    for h in range(1, int(fs / 2 // fline) + 1):
+        for centre in (-h * fline, h * fline):
+            peak = np.exp(-0.5 * ((f - centre) / s) ** 2)
+            g += peak / peak.max()
+    return 0.5 * (g + g[-np.arange(n)])[:n // 2 + 1]        # das Original nimmt den Realteil: gerader Anteil
+
+
+def _pca(c: np.ndarray):
+    d, v = np.linalg.eigh(c)
+    d, v = d[::-1], v[:, ::-1]
+    keep = d > 1e-9 * d[0]
+    return v[:, keep], d[keep]
+
+
+def zapline_dss(x: np.ndarray, fs: float, fline: float = 50.0, nremove: int = 1) -> np.ndarray:
+    """ZapLine für `x` (Abtastwerte × Kanäle): die `nremove` räumlichen Komponenten mit dem größten Netzanteil werden entfernt.
+
+    Gleich wie ``meegkit.dss.dss_line(x, fline, fs, nremove)[0]`` bis auf Rundung (geprüft gegen meegkit 0.2.0), auch darin, dass der
+    Mittelwert je Kanal wegfällt."""
+    x = np.asarray(x, float)
+    if not np.isfinite(x).all():
+        raise ValueError("ZapLine: das Signal enthält NaN oder inf.")
+    n = len(x)
+    period = fs / fline
+    if n < period:
+        raise ValueError("ZapLine: das Signal ist kürzer als eine Netzperiode.")
+    x = x - x.mean(axis=0)
+    # x = gleitendes Mittel über eine Netzperiode + Rest; nur der Rest wird bereinigt
+    w = np.r_[np.ones(int(period)), period - int(period)]
+    smooth = lfilter(w / w.sum(), 1, x, axis=0)
+    rest = x - smooth
+    line = 2 * sfft.irfft(sfft.rfft(rest, axis=0) * _line_gain(n, fs, fline)[:, None], n=n, axis=0)
+    c0 = rest.T @ rest
+    if not c0.any():
+        return x
+    v, d = _pca(c0)
+    white = v / np.sqrt(d)
+    u, _ = _pca(white.T @ (line.T @ line) @ white)
+    rest = rest - rest.mean(axis=0)
+    comp = rest @ (white @ u[:, :nremove])
+    comp = comp - comp.mean(axis=0)
+    # (n - 1) / n: meegkit teilt die beiden Kovarianzen verschieden (n - 1 und n) und zieht deshalb minimal zu wenig ab
+    back = np.linalg.solve(comp.T @ comp, comp.T @ rest) * ((n - 1) / n)
+    return smooth + rest - comp @ back
 
 
 # ── Verfahren: (Signal mV, Abtastrate, Netzfrequenz) -> Signal ───────────────

@@ -1,22 +1,20 @@
-"""vcgsuite.preprocessing.filter — insbesondere den use_zapline-Schalter.
+"""vcgsuite.preprocessing.filter — insbesondere den Schalter remove_hum.
 
 Rein synthetisch, benötigt keine echten Aufnahmedaten und läuft daher
 immer (auch in CI).
 """
 
 import logging
-import sys
 from unittest.mock import patch
 
 import numpy as np
 import pytest
 
-from vcgsuite.preprocessing.filter import filter_pipeline
+from vcgsuite.preprocessing import remove_mains
+from vcgsuite.preprocessing.filter import filter_pipeline, fir_bandpass
 
 
 def _make_signals(fs=250.0, n_seconds=10.0, n_channels=2):
-    # n_seconds bewusst > 4s (zapline()'s nfft=4*fs) gewaehlt, damit die
-    # echte DSS-ZapLine im dritten Test nicht an zu wenig Samples scheitert.
     n = int(fs * n_seconds)
     t = np.arange(n) / fs
     rng = np.random.default_rng(0)
@@ -31,34 +29,29 @@ def _make_signals(fs=250.0, n_seconds=10.0, n_channels=2):
     return signals, fs
 
 
-def test_filter_pipeline_skips_zapline_when_disabled():
+def test_filter_pipeline_keeps_hum_when_disabled():
     signals, fs = _make_signals()
 
-    with patch("vcgsuite.preprocessing.filter.zapline") as mock_zapline:
-        filter_pipeline(signals, fs=fs, use_zapline=False)
-        mock_zapline.assert_not_called()
+    with patch("vcgsuite.preprocessing.filter.remove_mains") as mock_mains:
+        filter_pipeline(signals, fs=fs, remove_hum=False)
+        mock_mains.assert_not_called()
 
 
-def test_filter_pipeline_calls_zapline_by_default():
+def test_filter_pipeline_removes_hum_by_default():
     signals, fs = _make_signals()
 
     with patch(
-        "vcgsuite.preprocessing.filter.zapline", wraps=_identity_zapline
-    ) as mock_zapline:
+        "vcgsuite.preprocessing.filter.remove_mains", wraps=remove_mains
+    ) as mock_mains:
         filter_pipeline(signals, fs=fs)
-        mock_zapline.assert_called_once()
+        mock_mains.assert_called_once()
 
 
-def _identity_zapline(signals, fs=None, fline=None, nremove=None):
-    """Ersetzt die echte (langsamere) DSS-ZapLine für den reinen Aufruf-Test."""
-    return signals
-
-
-def test_filter_pipeline_output_shape_matches_input_with_and_without_zapline():
+def test_filter_pipeline_output_shape_matches_input_with_and_without_remove_hum():
     signals, fs = _make_signals()
 
-    out_with = filter_pipeline(signals, fs=fs, use_zapline=True)
-    out_without = filter_pipeline(signals, fs=fs, use_zapline=False)
+    out_with = filter_pipeline(signals, fs=fs, remove_hum=True)
+    out_without = filter_pipeline(signals, fs=fs, remove_hum=False)
 
     assert len(out_with) == len(signals)
     assert len(out_without) == len(signals)
@@ -98,7 +91,7 @@ def test_legacy_highpass_still_reproducible():
 def test_filter_pipeline_dual_annotation_is_legacy_and_geometry_is_default():
     from vcgsuite.preprocessing.filter import filter_pipeline_dual, fir_bandpass
     signals, fs = _make_signals(fs=250.0)
-    ann, geo = filter_pipeline_dual(signals, fs=fs, use_zapline=False)
+    ann, geo = filter_pipeline_dual(signals, fs=fs, remove_hum=False)
     assert np.allclose(ann[0], fir_bandpass(signals, fs=fs, hp_cutoff=1.5, hp_taps=201)[0])
     assert np.allclose(geo[0], fir_bandpass(signals, fs=fs)[0])
 
@@ -124,38 +117,16 @@ def test_fir_bandpass_logs_instead_of_printing(capsys, caplog):
     assert any("FIR: HP 1.5 Hz (201 Taps)" in r.getMessage() for r in caplog.records)
 
 
-def test_zapline_needs_no_meegkit():
-    from vcgsuite.preprocessing.filter import zapline
+def test_mains_hum_is_gone_before_the_bandpass():
     signals, fs = _make_signals()
-    with patch.dict(sys.modules, {"meegkit": None}):       # simuliert: meegkit nicht installiert
-        assert len(zapline(signals, fs=int(fs))) == len(signals)
-
-
-def test_filter_pipeline_without_zapline_needs_no_meegkit():
-    from vcgsuite.preprocessing.filter import filter_pipeline_dual
-    signals, fs = _make_signals()
-    with patch.dict(sys.modules, {"meegkit": None}):
-        out = filter_pipeline(signals, fs=fs, use_zapline=False)
-        ann, geo = filter_pipeline_dual(signals, fs=fs, use_zapline=False)
-    assert len(out) == len(ann) == len(geo) == len(signals)
-
-
-def test_zapline_removes_mains_hum():
-    from vcgsuite.preprocessing.filter import zapline
-    signals, fs = _make_signals()
-    out = zapline(signals, fs=int(fs))
     hum = np.sin(2 * np.pi * 50.0 * np.arange(len(signals[0])) / fs)
-    for s_in, s_out in zip(signals, out):
-        assert abs(np.dot(s_out, hum)) < 0.1 * abs(np.dot(s_in, hum))
+    left = [abs(np.dot(fir_bandpass(remove_mains(signals, fs), fs=fs, lp_cutoff=100, lp_taps=5)[0], hum)),
+            abs(np.dot(fir_bandpass(signals, fs=fs, lp_cutoff=100, lp_taps=5)[0], hum))]
+    assert left[0] < 0.02 * left[1]
 
 
-@pytest.mark.parametrize("taps,n", [(201, 5000), (2001, 5000), (101, 400)])
-def test_fir_filtfilt_equals_scipy(taps, n):
-    from scipy.signal import filtfilt, firwin
-    from vcgsuite.preprocessing.filter import _fir_filtfilt
-    x = np.cumsum(np.random.default_rng(0).normal(size=n)) + 50.0
-    b, pad = firwin(taps, 1.5, pass_zero=False, fs=500), min(3 * taps, n - 1)
-    want = filtfilt(b, [1.0], x, padlen=pad)
-    np.testing.assert_allclose(_fir_filtfilt(b, x, pad), want, rtol=0, atol=1e-9 * np.abs(x).max())
-    x[n // 2] = np.nan                                             # NaN breiten sich nicht weiter aus als mit lfilter
-    np.testing.assert_array_equal(np.isnan(_fir_filtfilt(b, x, pad)), np.isnan(filtfilt(b, [1.0], x, padlen=pad)))
+def test_old_zapline_arguments_are_refused():
+    """`use_zapline`/`nremove_zap` gibt es seit 0.5.0 nicht mehr: klarer Fehler statt stillschweigend andere Zahlen."""
+    signals, fs = _make_signals()
+    with pytest.raises(TypeError, match="use_zapline"):
+        filter_pipeline(signals, fs=fs, use_zapline=False)

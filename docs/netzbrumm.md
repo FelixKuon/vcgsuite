@@ -1,6 +1,7 @@
 # Netzbrumm-Entfernung: Untersuchung und Verfahren
 
-Stand: 2026-12-24. **Standard ist unverändert ZapLine** (`use_zapline=True`); ob `remove_mains` Standard wird, ist noch offen.
+Stand: 2026-12-24. **Seit 0.5.0 ist `remove_mains` Standard** (`remove_hum=True`), ZapLine ist aus der Bibliothek entfernt. „Heute“ und „Standard“ zu
+ZapLine meinen unten den Stand bis 0.4.0.
 Vergleich neu rechnen: `python tools/netzbrumm_vergleich.py`.
 
 ![QRS mit und ohne ZapLine, Fehler am Anfang, schlechtester Fall je Verfahren](netzbrumm.png)
@@ -59,7 +60,7 @@ Schlechteste von 8 Personen (6 simuliert, LUDB 157, ein weiteres öffentliches 1
 | Verfahren | 3 Kan., ohne Brummen | 3 Kan., alle Lagen | 8 Kan., ohne Brummen | 8 Kan., alle Lagen |
 |---|---|---|---|---|
 | nur Tiefpass | 0 | 42 | 0 | 31 |
-| ZapLine (heute) | 32 | 58 | 5,0 | 31 |
+| ZapLine (bis 0.4.0) | 32 | 58 | 5,0 | 31 |
 | ZapLine nur bei Brummen | 0 | 58 | 5,0 | 31 |
 | ZapLine-plus (vereinfacht) | 0 | 58 | 5,1 | 31 |
 | ZapLine mit mittigem Mittel | 12 | 24 | 1,9 | 31 |
@@ -130,16 +131,39 @@ selben EKG **ohne** Rauschen werden sie dadurch weder besser noch schlechter (T_
 Richtung des R-Vektors 4 / 7°, Rotation 0,9 / 2,4°, QRS-Dauer 16 / 44 ms. Die Atemfrequenz blieb bei der deutlichen simulierten Atmung
 gleich, an echten Daten nicht (siehe oben).
 
+## Wellengrenzen gegen LUDB
+
+Alle 200 LUDB-Aufnahmen (500 Hz, Marken von Kardiologen in II, V2 und V5, Toleranz ±75 ms), Kette sonst gleich. F1 in %, Differenz `remove_mains` minus ZapLine
+mit 95-%-Bereich (Bootstrap über die Aufnahmen). „EASI“: dieselben Aufnahmen vor der Brumm-Entfernung auf 3 EASI-Kanäle umgerechnet.
+
+| Marke | 8 Kanäle: ZapLine | `remove_mains` | Differenz | EASI: ZapLine | `remove_mains` | Differenz |
+|---|---|---|---|---|---|---|
+| P_on | 71,2 | 71,0 | −0,2 (−1,0 bis 0,7) | 70,9 | 70,9 | 0,0 (−1,5 bis 1,5) |
+| P_peak | 66,0 | 65,9 | −0,1 (−0,4 bis 0,2) | 66,7 | 65,9 | −0,8 (−2,0 bis 0,1) |
+| P_off | 76,3 | 76,1 | −0,2 (−0,7 bis 0,3) | 75,9 | 76,1 | 0,2 (−0,8 bis 1,1) |
+| QRS_on | 98,5 | 98,3 | −0,2 (−0,7 bis 0,1) | 98,5 | 98,3 | −0,2 (−0,7 bis 0,2) |
+| R_peak | 99,0 | 98,9 | 0,0 (−0,4 bis 0,3) | 99,1 | 98,9 | −0,2 (−0,6 bis 0,3) |
+| QRS_off | 98,8 | 98,3 | −0,5 (−1,1 bis 0,0) | 98,9 | 98,3 | **−0,6 (−1,3 bis −0,1)** |
+| T_on | 81,2 | 80,8 | −0,4 (−1,3 bis 0,5) | 80,6 | 80,9 | 0,2 (−1,3 bis 1,7) |
+| T_peak | 79,8 | 78,8 | −1,0 (−2,2 bis 0,1) | 78,9 | 78,8 | −0,1 (−1,7 bis 1,4) |
+| T_off | 12,1 | 12,2 | 0,1 (−0,9 bis 1,2) | 12,2 | 12,2 | 0,0 (−1,2 bis 1,2) |
+
+Die Wellengrenzen werden durch den Wechsel also **nicht besser**, im Mittel ist F1 minimal niedriger (höchstens 1 Prozentpunkt), nur bei QRS_off (EASI)
+statistisch nachweisbar; dort liegen die gefundenen Marken dafür näher (Median des Fehlers 18 statt 22 ms). Ohne jede Brumm-Entfernung kommen fast dieselben
+Werte heraus wie mit `remove_mains`. Der Grund für den Wechsel sind Amplituden, Winkel, Flächen und Rotation (siehe oben), nicht die Marken.
+Die Fehlalarme zählen nur im Bereich, den die Annotierenden abdecken; die Zahlen sind deshalb nicht mit `notebooks/baseline_ludb_metrics.csv` vergleichbar.
+
 ## Grenzen
 
 - Kein echtes CardioSecur-Signal geprüft; echtes Brummen nur bei EASI, 60 Hz und meist schwach. Die Zielgrößen (K5) sind bei 500 Hz nur simuliert geprüft.
 - Die Randwerte werden seit der Prüfung an LUDB nicht mehr mitgeschätzt (dort aufgefallener Mangel); die LUDB-Zahlen sind mit dieser Korrektur gerechnet.
 - ZapLine-plus und Levkov sind vereinfachte Nachbauten.
 - Die Einstellungen (0,3 s, zwei Durchgänge) sind an vier eigenen simulierten Personen gewählt, nicht an den Testpersonen.
+- Elektrode ab: Wo ein Kanal mindestens 0,2 s exakt konstant ist, wird nichts abgezogen (sonst bliebe am Rand der Nulllinie bis zu 60 µV Scheinbrummen).
 - Die Netzfrequenz muss stimmen (`fline=60` in 60-Hz-Ländern).
 
-## ZapLine ohne meegkit
+## ZapLine im Vergleichsskript
 
-`preprocessing.mains.zapline_dss` rechnet dasselbe wie `meegkit.dss.dss_line` 0.2.0, Abweichung höchstens 1e-12 der Signalstreuung. Zwei Eigenheiten
+`zapline_dss` in `tools/netzbrumm_vergleich.py` rechnet dasselbe wie `meegkit.dss.dss_line` 0.2.0, Abweichung höchstens 1e-12 der Signalstreuung. Zwei Eigenheiten
 des Originals sind nachgebildet: Es teilt zwei Kovarianzen durch n − 1 und n und zieht deshalb um den Faktor (n − 1)/n zu wenig ab, und
 eine Harmonische genau auf der Nyquist-Frequenz (50 Hz bei 500 Hz Abtastrate) wird unsymmetrisch gewichtet.

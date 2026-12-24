@@ -20,7 +20,7 @@ RTOL = 1e-9          # bezogen auf den größten Betrag der Spalte
 
 
 def _chain(path, **kw):
-    df, dt = ecg.compute_vcg_kinematics(ecg.load_and_process(str(path), sep=";", use_zapline=False, **kw))
+    df, dt = ecg.compute_vcg_kinematics(ecg.load_and_process(str(path), sep=";", remove_hum=False, **kw))
     rp, _ = ecg.detect_r_peaks(df)
     ann = ecg.annotate_all_beats(df, rp, ecg.detect_r_turn(df, rp)[0])
     df.attrs["fs"] = 1.0 / dt
