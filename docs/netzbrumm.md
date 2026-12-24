@@ -8,7 +8,8 @@ Vergleich neu rechnen: `python tools/netzbrumm_vergleich.py`.
 ## Kurzfassung
 
 - ZapLine verbiegt bei 3 Kanälen den QRS um 25 bis 58 µV RMS (schlechteste Person), auch ganz ohne Brummen (25 bis 32 µV).
-- `remove_mains` (Sinus je Kanal abziehen, aus ruhigen Abschnitten geschätzt) bleibt in jeder geprüften Lage bei höchstens 2 µV.
+- `remove_mains` (Sinus je Kanal abziehen, aus ruhigen Abschnitten geschätzt) liegt auf echtem EASI (150 Ausschnitte zu 1 min, 15 Aufnahmen) unter 2 µV, bei LUDB (200 Aufnahmen zu 10 s) im
+  Median bei 0,3 µV, im schlechtesten Fall bei 4,5 µV. ZapLine auf denselben EASI-Daten: Median 32 µV, schlechtester Fall 309 µV.
 - Gar nichts zu tun reicht mitten in der Aufnahme bei 250 Hz (unter 1 µV), nicht aber am Rand und nicht bei 500 Hz.
 
 ## Kriterien (vor dem Vergleich der Verfahren festgelegt)
@@ -64,20 +65,42 @@ Schlechteste von 8 Personen (6 simuliert, LUDB 157, ein weiteres öffentliches 1
 | ZapLine mit mittigem Mittel | 12 | 24 | 1,9 | 31 |
 | Kerbfilter | 1,3 | 23 | 0,7 | 18 |
 | Levkov | 2,1 | 39 | 2,1 | 30 |
-| **`remove_mains`** | **0,8** | **1,8** | **0,7** | **2,0** |
+| **`remove_mains`** | **0,8** | **2,1** | **0,7** | **2,3** |
 
 Tiefpass mit 41 statt 21 Taps bei 500 Hz: in der Mitte 0,7 statt 7,4 µV Restbrummen, der Randfehler bleibt (41 µV). Er würde außerdem alle Zahlen
 bei 500 Hz ändern und die Prüfung der Wellengrenzen an LUDB hinfällig machen, daher nicht empfohlen.
 
 | | erfüllt? | `remove_mains` |
 |---|---|---|
-| K1 | **knapp nicht** | 0,8 µV RMS; Maximum 7,5 µV statt 5, in der letzten Sekunde eines echten EKG (dort möglicherweise echtes Restbrummen) |
-| K2 | ja | höchstens 1,9 µV |
-| K3 | ja | höchstens 2,0 µV |
-| K4 | ja | höchstens 0,8 µV schlechter als nur Tiefpass |
+| K1 | **am Rand nicht** | Mitte der Aufnahme: alle 200 LUDB-Aufnahmen erfüllt (höchstens 0,4 µV RMS, Maximum 2,3 µV). Mit Rand: 94 % unter 1 µV RMS, schlechteste 3,8 µV; Maximum bei 62 % unter 5 µV, höchstens 30 µV |
+| K2 | **knapp nicht** | höchstens 2,3 µV (50,1 Hz, 10-s-Aufnahme mit Rand), LUDB schlechteste 3,8 µV |
+| K3 | ja | höchstens 4,5 µV (LUDB, Sprung) |
+| K4 | **am Rand nicht** | mit Brummen stets besser als nur Tiefpass oder gleich; ohne Brummen bei LUDB bis 3,8 µV schlechter |
 | K5 | **teilweise** | R-Zacke 0 ms, \|R\| 0,01 %, Rotation unter 0,01°, Atemfrequenz gleich. 250 Hz: Wellengrenzen und QRS-T-Winkel erfüllt. 500 Hz: T_on/T_off bis 23 ms, P_on bis 19 ms, QRS-T-Winkel bis 1,6° |
 | K6 | ja | unter 0,000001 µV; Rand 11,1 s (`mains_margin`) |
 | K7 | ja | 24 h, 3 Kanäle: 14,5 s auf einem Kern, rund 10 MB zusätzlich zum Ergebnis |
+
+**Zum Rand.** Die Ausreißer sind Aufnahmen mit kräftigem Muskelzittern und ohne Brummen. Am Anfang und Ende gibt es Daten nur von einer Seite, der
+Abzug nimmt dort einen Teil des Zitterns mit, und der Hochpass verstärkt das (siehe oben). Betroffen sind die ersten und letzten 2 s.
+
+## Echte Daten
+
+Fehler nach dem Standardfilter gegen das gefilterte Original, das Größere aus QRS und Rest, µV RMS, Median / 95. Perzentil / Maximum:
+
+| Daten | Lage | nur Tiefpass | ZapLine | `remove_mains` |
+|---|---|---|---|---|
+| EASI, 250 Hz, 150 × 1 min | echtes 60-Hz-Brummen | Maßstab | 32 / 71 / 309 | 0 / 0,01 / 0,02 |
+| | + 200 µV, 50 Hz | 0,7 / 0,8 / 0,8 | 40 / 124 / 162 | 0,02 / 0,04 / 0,08 |
+| | + Sprung | 0,8 / 1,5 / 2,0 | 42 / 141 / 238 | 0,7 / 1,4 / 1,9 |
+| LUDB, 3 Kanäle, 500 Hz, 200 × 10 s | ohne | 0 | 30 / 102 / 180 | 0,3 / 1,4 / 3,8 |
+| | + 200 µV | 25 / 38 / 46 | 23 / 54 / 106 | 0,3 / 1,4 / 3,8 |
+| LUDB, 8 Kanäle, 500 Hz, 200 × 10 s | ohne | 0 | 6 / 19 / 92 | 0,3 / 1,4 / 3,7 |
+| | + 200 µV | 22 / 33 / 43 | 14 / 25 / 32 | 0,3 / 1,4 / 3,7 |
+
+EASI: Long-Term ST Database (PhysioNet), alle 15 Aufnahmen mit EASI-Ableitungen, je 10 Ausschnitte über den Tag verteilt, ohne je 4 s Rand. Bei 250 Hz
+dämpft der Tiefpass 60 Hz auf 0,0002 %, deshalb ist hier das nur gefilterte Original selbst der Maßstab. Das echte Brummen lag meist bei 2 bis 5 µV, höchstens
+bei 54 µV; nach `remove_mains` ragt es nicht mehr über die Nachbarfrequenzen hinaus. LUDB: ganze Aufnahme mit Rand, eigenes Brummen vorher als fester
+Sinus abgezogen (Median 0,5 µV); die 3 Kanäle sind aus den 8 umgerechnet.
 
 **Zu K5 bei 500 Hz.** Der Abzug nimmt auch den 50-Hz-Anteil des Rauschens weg, und die Marken aus den Ableitungen reagieren darauf. Gemessen am
 selben EKG **ohne** Rauschen werden sie dadurch weder besser noch schlechter (T_off im Mittel 11,9 statt 12,2 ms daneben, T_on 10,2 statt 9,9). Mit 200 µV Brummen: T_off
@@ -89,8 +112,8 @@ deutlich, schwache Atmung ist nicht geprüft.
 
 ## Grenzen
 
-- Echte Daten: nur zwei Aufnahmen zu je 10 s, kein echtes CardioSecur-Signal, kein echtes Brummen (es ist immer zugesetzt). Vorher prüfen: LUDB,
-  PTB-XL und MIT-BIH Noise Stress.
+- Kein echtes CardioSecur-Signal geprüft; echtes Brummen nur bei EASI, 60 Hz und meist schwach. Die Zielgrößen (K5) sind nur simuliert geprüft.
+- Die Randwerte werden seit der Prüfung an LUDB nicht mehr mitgeschätzt (dort aufgefallener Mangel); die LUDB-Zahlen sind mit dieser Korrektur gerechnet.
 - ZapLine-plus und Levkov sind vereinfachte Nachbauten.
 - Die Einstellungen (0,3 s, zwei Durchgänge) sind an vier eigenen simulierten Personen gewählt, nicht an den Testpersonen.
 - Die Netzfrequenz muss stimmen (`fline=60` in 60-Hz-Ländern).

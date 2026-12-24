@@ -90,6 +90,16 @@ def test_remove_mains_removes_strong_hum(fs, fline, f):
     assert _rms_uv((y - x)[mid]) < 0.05 * _rms_uv(_hum(fs, len(x), 3, f)[mid])     # auch ohne Tiefpass
 
 
+@pytest.mark.parametrize("seed,shift", [(0, 5), (1, -15), (1, -10), (2, -5), (2, 5)])
+def test_remove_mains_cut_inside_qrs(seed, shift):
+    """Aufnahme beginnt und endet mitten im QRS: die aufgefüllten Randwerte dürfen nicht mitgeschätzt werden (sonst 7 bis 8 µV)."""
+    fs = 500
+    x, qrs = _ecg(fs, 20, 3, seed)
+    centre = np.where(np.diff(qrs.astype(int)) == 1)[0] + 25
+    y = x[centre[2] + shift:centre[-3] + shift]
+    assert 1000 * np.abs(_clean(y, fs) - y).max() < 6.2
+
+
 def test_remove_mains_harmonics_and_mean():
     fs = 500
     x, _ = _ecg(fs, 20, 3)

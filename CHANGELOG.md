@@ -37,8 +37,8 @@ mischen. Wer alte Zahlen reproduzieren muss, pinnt die alte Version.
 **Netzbrummen** (Standard unverändert, siehe `docs/netzbrumm.md`)
 - ZapLine rechnet ohne meegkit (`preprocessing.mains.zapline_dss`), dieselben Werte bis auf Rundung, etwa 2- bis 3-mal so schnell. Das Extra `zapline`
   wird nur noch für den Vergleichstest gebraucht. NaN im Signal: `ValueError` statt `AssertionError`.
-- Neu, wahlweise: `preprocessing.remove_mains(signals, fs, fline)` zieht je Kanal einen Sinus ab, geschätzt aus den ruhigen Abschnitten. Höchstens
-  2 µV Fehler in allen geprüften Lagen; ZapLine verfälscht bei 3 Kanälen den QRS um 25 bis 58 µV, auch ohne Brummen. Blockweise
+- Neu, wahlweise: `preprocessing.remove_mains(signals, fs, fline)` zieht je Kanal einen Sinus ab, geschätzt aus den ruhigen Abschnitten. Fehler auf
+  echten EASI-Aufnahmen (LTST, 15 Aufnahmen) unter 2 µV, ZapLine dort im Median 32 µV, auch ohne nennenswertes Brummen. Blockweise
   rechenbar (`mains_margin(fs)`), 24 h mit 3 Kanälen in 15 s.
 
 **Schneller**

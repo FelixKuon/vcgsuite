@@ -134,6 +134,8 @@ def _remove_mains_block(x: np.ndarray, fs: float, fline: float) -> np.ndarray:
     if bad.any():
         bad = _box(bad.astype(float), 0.1, fs) > 1e-9
     w = _quiet_weight(smooth, bad, fs)
+    edge = int(np.ceil(fs / fline / 2)) + max(1, int(round(0.008 * fs)))
+    w[:edge] = w[-edge:] = 0.0                                       # dort sind Mittel und Steilheit nur aufgefüllt: nicht mitschätzen
     fit = lambda v: _box(_box(v, FIT_S, fs), FIT_S, fs)
     rest = x - smooth
     out = x.copy()
