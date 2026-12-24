@@ -13,6 +13,7 @@ import numpy as np
 from scipy.signal import firwin, lfilter, oaconvolve
 
 from ..config import FS
+from .mains import zapline_dss
 
 # Meldungen über `logging` statt `print` (seit 0.3.0): kein Text auf stdout, sichtbar mit
 # `logging.basicConfig(level=logging.INFO)`.
@@ -44,26 +45,10 @@ def zapline(signals: list, fs: int = FS,
     -------
     list of np.ndarray, gleiche Reihenfolge wie Eingabe.
 
-    Braucht `meegkit` (optional seit 0.3.0: ``pip install "vcgsuite[zapline]"``). Es wird erst hier importiert, weil es
-    beim Import scikit-learn, pyriemann und matplotlib.pyplot nachlädt (mehrere Sekunden).
+    Eigene Rechnung seit 0.5.0 (`preprocessing.mains.zapline_dss`), gleich wie `meegkit.dss.dss_line` bis auf Rundung; meegkit wird
+    nicht mehr gebraucht. Bei wenigen Kanälen verfälscht ZapLine den QRS, siehe docs/netzbrumm.md und `mains.remove_mains`.
     """
-    try:
-        from meegkit import dss
-    except ImportError as e:
-        raise ImportError(
-            "ZapLine braucht das Paket meegkit: pip install \"vcgsuite[zapline]\". "
-            "Ohne ZapLine rechnen: use_zapline=False (filter_pipeline, filter_pipeline_dual, load_and_process)."
-        ) from e
-    raw = np.column_stack(signals)
-    clean, _ = dss.dss_line(
-        raw,
-        fline=fline,
-        sfreq=fs,
-        nremove=nremove,
-        nfft=4 * fs,
-        nkeep=None,
-        show=False,
-    )
+    clean = zapline_dss(np.column_stack(signals), fs=fs, fline=fline, nremove=nremove)
     n_harm = fs / 2 // fline
     _log.info("ZapLine: %s Hz, bis %.0f. Harmonische, nremove=%s", fline, n_harm, nremove)
     return [clean[:, i] for i in range(clean.shape[1])]
@@ -154,7 +139,7 @@ def filter_pipeline(signals: list, fs: int = FS,
         True (Default) = ZapLine (Netzfrequenz-Entfernung via DSS) läuft
         vor dem FIR-Bandpass, wie ursprünglich. False = ZapLine wird
         komplett übersprungen, es läuft nur noch der FIR-Bandpass. Sinnvoll
-        z. B. wenn die Aufnahme kaum Netzbrumm enthält oder `meegkit`/DSS
+        z. B. wenn die Aufnahme kaum Netzbrumm enthält oder ZapLine
         bei einer bestimmten Aufnahme Artefakte statt Verbesserung bringt.
 
     Returns

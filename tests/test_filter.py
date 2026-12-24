@@ -55,7 +55,6 @@ def _identity_zapline(signals, fs=None, fline=None, nremove=None):
 
 
 def test_filter_pipeline_output_shape_matches_input_with_and_without_zapline():
-    pytest.importorskip("meegkit")
     signals, fs = _make_signals()
 
     out_with = filter_pipeline(signals, fs=fs, use_zapline=True)
@@ -125,12 +124,11 @@ def test_fir_bandpass_logs_instead_of_printing(capsys, caplog):
     assert any("FIR: HP 1.5 Hz (201 Taps)" in r.getMessage() for r in caplog.records)
 
 
-def test_zapline_without_meegkit_raises_helpful_importerror():
+def test_zapline_needs_no_meegkit():
     from vcgsuite.preprocessing.filter import zapline
     signals, fs = _make_signals()
     with patch.dict(sys.modules, {"meegkit": None}):       # simuliert: meegkit nicht installiert
-        with pytest.raises(ImportError, match=r"vcgsuite\[zapline\].*use_zapline=False"):
-            zapline(signals, fs=int(fs))
+        assert len(zapline(signals, fs=int(fs))) == len(signals)
 
 
 def test_filter_pipeline_without_zapline_needs_no_meegkit():
@@ -143,7 +141,6 @@ def test_filter_pipeline_without_zapline_needs_no_meegkit():
 
 
 def test_zapline_removes_mains_hum():
-    pytest.importorskip("meegkit")
     from vcgsuite.preprocessing.filter import zapline
     signals, fs = _make_signals()
     out = zapline(signals, fs=int(fs))
