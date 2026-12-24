@@ -21,21 +21,19 @@ ein installierbares, testbares Python-Paket.
 ## Installation
 
 ```bash
-pip install -e ".[zapline,viz,dev]"
+pip install -e ".[viz,dev]"
 ```
 
 - `rust` — Rechenkern `vcgcore`: Merkmale je Schlag (`loop_table`), globale Wellengrenzen und R-Zacken-Schwelle deutlich schneller, dieselben
-  Werte bis auf Rundung. Ohne ihn rechnet Python. Ab 0.5.0 von PyPI: `pip install "vcgsuite[rust,zapline]"`; aus dem Quelltext:
+  Werte bis auf Rundung. Ohne ihn rechnet Python. Ab 0.5.0 von PyPI: `pip install "vcgsuite[rust]"`; aus dem Quelltext:
   `pip install ./rust` (braucht Rust).
-- `zapline` — meegkit für die Netzfrequenz-Entfernung (ZapLine), die `load_and_process`, `filter_pipeline` und
-  `filter_pipeline_dual` standardmäßig ausführen (`use_zapline=True`). Ohne dieses Extra dort `use_zapline=False`
-  setzen; alles andere (FIR-Filter, VCG-Transformation, Annotation, Merkmale, HRV) braucht meegkit nicht. Seit 0.3.0
-  optional, weil meegkit scikit-learn, pyriemann, statsmodels und matplotlib nachlädt.
+- `zapline` — nur noch für den Vergleichstest: installiert meegkit. ZapLine (Standard in `load_and_process`, `filter_pipeline` und
+  `filter_pipeline_dual`) rechnet seit 0.5.0 ohne meegkit, dieselben Werte bis auf Rundung.
 - `viz` — Plotly für die Visualisierungsmodule (`vcgsuite.viz`)
 - `dev` — pytest für die Test-Suite
 
 Läuft mit Python 3.10 bis 3.14, numpy 1.26 bis 2.x, pandas 2.2 bis 3.x und scipy ab 1.13, unter Windows, macOS und
-Linux (CI-Matrix in `.github/workflows/tests.yml`). `import vcgsuite` lädt weder meegkit noch matplotlib oder plotly.
+Linux (CI-Matrix in `.github/workflows/tests.yml`). `import vcgsuite` lädt weder matplotlib noch plotly.
 
 ## Schnellstart
 
@@ -121,6 +119,7 @@ Zum Ausführen: `pip install -e ".[zapline,viz,notebooks,validation]"` — die
 ## Ausführliche Dokumentation
 
 - [`docs/vcg_analysis_pipeline.md`](docs/vcg_analysis_pipeline.md) — Laden, Filtern, VCG-Transformation
+- [`docs/netzbrumm.md`](docs/netzbrumm.md) — Netzbrummen: was ZapLine bei wenigen Kanälen anrichtet, `remove_mains`, Vergleich
 - [`docs/vcg_beat_annotation.md`](docs/vcg_beat_annotation.md) — Frenet-Serret-Beat-Annotation, Fenstergrenzen
 - [`docs/global_delineation.md`](docs/global_delineation.md) — globale Wellengrenzen Q3/T3/M3: Prinzip und Validierung
 - [`docs/atemfrequenz.md`](docs/atemfrequenz.md) — Atemfrequenz: Suchbereich nach Herzfrequenz, Kombination (CCA), Bestätigung, Prüfung — mit Begründung und Belegen

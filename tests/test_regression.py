@@ -1,9 +1,9 @@
 """Regressionstest: Zahlen der Verarbeitungskette gegen gespeicherte Referenzwerte (`tests/data/regression_reference.json`).
 
 Eingaben liegen im Repo bzw. werden erzeugt, der Test läuft daher immer (auch in CI):
-- LUDB-Record 157 (`examples/data/ludb_record_157`, 12 Kanäle, 500 Hz, 10 s), ohne ZapLine (braucht kein meegkit);
+- LUDB-Record 157 (`examples/data/ludb_record_157`, 12 Kanäle, 500 Hz, 10 s), ohne ZapLine;
 - synthetisches EASI (250 Hz, 60 s, Netzbrumm, Grundlinienschwankung, Rauschen aus `np.random.RandomState`, dessen Folge
-  numpy nicht mehr ändert), mit ZapLine (übersprungen ohne meegkit);
+  numpy nicht mehr ändert), mit ZapLine;
 - `fir_bandpass` mit den Parametern der Studien-App (130 Hz, 1.5 Hz/201 Taps, 37.5 Hz/21 Taps), Baevsky-SI, HRV.
 
 Verglichen werden je Spalte Anzahl nicht-endlicher Werte, Mittel, Standardabweichung, Minimum und Maximum, für
@@ -209,8 +209,6 @@ def reference():
 
 @pytest.mark.parametrize("case", ["ludb157_idt", "synth_easi_zapline", "app"])
 def test_results_match_reference(case, reference):
-    if case == "synth_easi_zapline":
-        pytest.importorskip("meegkit", reason="ZapLine braucht meegkit (Extra `zapline`)")
     cur = compute_results((case,))[case]
     bad = _differences(reference[case], cur)
     assert not bad, f"{len(bad)} Abweichungen, z. B.:\n" + "\n".join(bad[:15])

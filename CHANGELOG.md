@@ -34,6 +34,13 @@ mischen. Wer alte Zahlen reproduzieren muss, pinnt die alte Version.
   99 / 97 / 92 %, AV-Block 1. Grades 99 / 91 / 85 %, Vorhofflimmern 99 / 86 / 29 %. Die vorab festgelegte Regel ist **nicht** erfüllt
   (AV-Block: Untergrenze 82.0 statt 83 %), deshalb nur Zusatzspalte. Vorhofflattern wird zu 48 % bestätigt. Kein Rhythmusdetektor.
 
+**Netzbrummen** (Standard unverändert, siehe `docs/netzbrumm.md`)
+- ZapLine rechnet ohne meegkit (`preprocessing.mains.zapline_dss`), dieselben Werte bis auf Rundung, etwa 2- bis 3-mal so schnell. Das Extra `zapline`
+  wird nur noch für den Vergleichstest gebraucht. NaN im Signal: `ValueError` statt `AssertionError`.
+- Neu, wahlweise: `preprocessing.remove_mains(signals, fs, fline)` zieht je Kanal einen Sinus ab, geschätzt aus den ruhigen Abschnitten. Fehler auf
+  echten EASI-Aufnahmen (LTST, 15 Aufnahmen) unter 2 µV, ZapLine dort im Median 32 µV, auch ohne nennenswertes Brummen. Blockweise
+  rechenbar (`mains_margin(fs)`), 24 h mit 3 Kanälen in 15 s.
+
 **Schneller**
 - Die Annotation rechnet alle Schläge gemeinsam (`annotation/batch.py`) und nur noch die Merkmale, über die abgestimmt wird. Die Grundlinie D
   wird ebenso für alle Schläge auf einmal gesucht (vorher viermal je Schlag, einzeln), die Merkmale greifen auf Arrays statt auf

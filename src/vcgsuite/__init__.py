@@ -7,7 +7,7 @@ Modul-Docstrings der Untermodule für Herkunft/Original-Quelle).
 Re-exportiert die wichtigsten Einstiegspunkte der einzelnen Untermodule,
 sodass z. B. `from vcgsuite import load_easi` funktioniert.
 
-Der Import lädt weder meegkit (nur `zapline()`) noch matplotlib oder plotly
+Der Import lädt weder matplotlib noch plotly
 (nur `vcgsuite.viz`). Die Filter (`preprocessing.filter`) melden über den
 Logger "vcgsuite.preprocessing.filter" statt über `print`.
 """
