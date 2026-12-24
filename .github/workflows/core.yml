@@ -41,17 +41,24 @@ jobs:
           manylinux: "2014"
 
       - uses: actions/setup-python@v5
+        id: alt
         with:
-          python-version: |
-            3.10
-            3.14
+          python-version: "3.10"
+
+      - uses: actions/setup-python@v5
+        id: neu
+        with:
+          python-version: "3.14"
 
       # vcgcore steht vor dem ersten Release nicht auf PyPI: Wheel und vcgsuite einzeln installieren, nicht über das Extra `rust`
       - name: Kern gegen Python prüfen (3.10 und 3.14)
         shell: bash
+        env:
+          ALT: ${{ steps.alt.outputs.python-path }}
+          NEU: ${{ steps.neu.outputs.python-path }}
         run: |
-          for v in 3.10 3.14; do
-            python$v -m venv venv-$v
+          for v in ALT NEU; do
+            "${!v}" -m venv venv-$v
             py=venv-$v/bin/python; [ -x "$py" ] || py=venv-$v/Scripts/python
             "$py" -m pip install -q --upgrade pip
             "$py" -m pip install -q wheels/*.whl -e ".[dev]"
