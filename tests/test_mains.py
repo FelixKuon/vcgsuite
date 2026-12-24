@@ -1,10 +1,13 @@
-"""Netzbrummen: `remove_mains` gegen bekannte Wahrheit (alles synthetisch)."""
+"""Netzbrummen: eigene ZapLine gegen meegkit, `remove_mains` gegen bekannte Wahrheit (alles synthetisch)."""
+
+import contextlib
+import io
 
 import numpy as np
 import pytest
 
 from vcgsuite.preprocessing.filter import fir_bandpass
-from vcgsuite.preprocessing.mains import mains_margin, remove_mains
+from vcgsuite.preprocessing.mains import mains_margin, remove_mains, zapline_dss
 
 
 def _ecg(fs, dur, n_ch, seed=0, noise=0.005):
@@ -40,6 +43,32 @@ def _filt(x, fs):
 
 def _rms_uv(e):
     return 1000 * np.sqrt((e ** 2).mean())
+
+
+@pytest.mark.parametrize("fs,fline,n_ch,nremove,n", [(250, 50, 3, 1, 5000), (250, 60, 3, 1, 5001), (500, 50, 8, 1, 5000),
+                                                     (500, 60, 8, 2, 4999), (1000, 50, 5, 3, 12000), (360, 60, 2, 1, 7200)])
+def test_zapline_equals_meegkit(fs, fline, n_ch, nremove, n):
+    dss = pytest.importorskip("meegkit.dss", reason="Referenz für ZapLine")
+    x = _ecg(fs, n / fs + 1, n_ch)[0][:n] + _hum(fs, n, n_ch, fline)
+    with contextlib.redirect_stdout(io.StringIO()):
+        want = dss.dss_line(x.copy(), fline, fs, nremove=nremove, nfft=4 * fs)[0]
+    np.testing.assert_allclose(zapline_dss(x, fs, fline, nremove), want, rtol=0, atol=1e-10 * x.std())
+
+
+def test_zapline_dependent_channels():
+    """Zwölf Kanäle haben nur Rang 8: die abhängigen dürfen nichts verändern."""
+    dss = pytest.importorskip("meegkit.dss", reason="Referenz für ZapLine")
+    x = _ecg(500, 10, 2)[0] + _hum(500, 5000, 2)
+    x = np.column_stack([x, x[:, 1] - x[:, 0], -(x[:, 0] + x[:, 1]) / 2])
+    with contextlib.redirect_stdout(io.StringIO()):
+        want = dss.dss_line(x.copy(), 50, 500, nremove=1, nfft=2000)[0]
+    np.testing.assert_allclose(zapline_dss(x, 500), want, rtol=0, atol=1e-9 * x.std())
+
+
+def test_zapline_flat_and_nan():
+    assert np.all(zapline_dss(np.ones((1000, 3)), 250) == 0)
+    with pytest.raises(ValueError, match="NaN"):
+        zapline_dss(np.full((1000, 3), np.nan), 250)
 
 
 @pytest.mark.parametrize("fs", [250, 500])

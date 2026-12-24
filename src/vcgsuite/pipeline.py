@@ -30,20 +30,19 @@ from .config import FS, LEAD_ORDER
 from .utils import parse_subject_id
 from .io.easi import load_easi
 from .io.ecg12 import load_ecg12
-from .preprocessing.filter import fir_bandpass, ANNOTATION_HP
-from .preprocessing.mains import remove_mains
+from .preprocessing.filter import clean_hum, fir_bandpass, ANNOTATION_HP
 from .transform.easi2frank import easi_to_frank_xyz
 from .transform.ecg12_to_frank import ecg12_to_frank_xyz
 
 
 def process_signals(raw_signals: list, t: np.ndarray, mode: str, fs: int = FS, *, lead_order: list = LEAD_ORDER,
-                    transform: str = "IDT", remove_hum: bool = True, fline: float = 50.0,
+                    transform: str = "IDT", remove_hum: bool | str = True, fline: float = 50.0,
                     hp_cutoff: float = 0.5, hp_taps: int | None = None, lp_cutoff: float = 37.5, lp_taps: int = 21) -> pd.DataFrame:
     """Rohsignale im Speicher → `df_analysis`: Netzbrummen abziehen, FIR-Hochpass und -Tiefpass, VCG-Transformation. Parameter und Spalten wie bei
     `load_and_process`; `raw_signals` in der Reihenfolge V_IS, V_ES, V_AS (EASI) bzw. `lead_order` (12 Kanäle)."""
     # Annotation läuft auf dem Legacy-Hochpass (ANNOTATION_HP), die Geometrie auf dem 0.5-Hz-Signal
     # (hp_cutoff/hp_taps) -- LUDB-Neuvalidierung 2026-10-12. Netzbrummen nur einmal abziehen.
-    base = remove_mains(raw_signals, fs=fs, fline=fline) if remove_hum else raw_signals
+    base = clean_hum(raw_signals, fs=fs, fline=fline, remove_hum=remove_hum)
     signals = fir_bandpass(base, fs=fs, lp_cutoff=lp_cutoff, lp_taps=lp_taps, **ANNOTATION_HP)
     signals_geo = fir_bandpass(base, fs=fs, hp_cutoff=hp_cutoff, hp_taps=hp_taps,
                                lp_cutoff=lp_cutoff, lp_taps=lp_taps)
@@ -87,7 +86,7 @@ def load_and_process(
     transform: str = "IDT",                       # "IDT"|"KORS"|"QLSV"|"PLSV"
 
     # ── Filterparameter
-    remove_hum: bool = True,
+    remove_hum: bool | str = True,
     fline: float = 50.0,
     hp_cutoff: float = 0.5,
     hp_taps: int | None = None,
@@ -131,9 +130,10 @@ def load_and_process(
         Reihenfolge der 8 unabhängigen Leads für 12-Kanal.
     transform : str
         Inversmatrix für 12-Kanal → VCG: "IDT" | "KORS" | "QLSV" | "PLSV"
-    remove_hum : bool
+    remove_hum : bool | str
         True (Default) = Netzbrummen vor dem FIR-Bandpass abziehen (`preprocessing.remove_mains`,
-        docs/netzbrumm.md). False = nur der FIR-Bandpass.
+        docs/netzbrumm.md). "zapline" = stattdessen ZapLine (Standard bis 0.4.0; verformt bei wenigen Kanälen
+        den QRS). False = nur der FIR-Bandpass.
     fline : float
         Netzfrequenz in Hz (60 in Nordamerika); nur mit remove_hum=True von Bedeutung.
     hp_cutoff / lp_cutoff : float
@@ -196,7 +196,7 @@ def load_and_process(
     #  2. FILTERN UND TRANSFORMIEREN  (process_signals)
     # ─────────────────────────────────────────────
     if remove_hum:
-        print(f"  [Filter] Netzbrummen {fline} Hz  →  Annotation HP {ANNOTATION_HP['hp_cutoff']} Hz, "
+        print(f"  [Filter] {'ZapLine' if remove_hum == 'zapline' else 'Netzbrummen'} {fline} Hz  →  Annotation HP {ANNOTATION_HP['hp_cutoff']} Hz, "
               f"Geometrie HP {hp_cutoff} Hz / LP {lp_cutoff} Hz")
     else:
         print(f"  [Filter] Netzbrummen bleibt (remove_hum=False)  →  Annotation HP {ANNOTATION_HP['hp_cutoff']} Hz, "

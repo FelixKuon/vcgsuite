@@ -61,7 +61,7 @@ print(resp.rpm, resp.used, resp.agree, resp.hr_ok)   # siehe docs/atemfrequenz.m
 | Modul | Inhalt |
 |---|---|
 | `vcgsuite.io` | Laden von EASI- und 12-Kanal-Rohdaten (`load_easi`, `load_ecg12`) |
-| `vcgsuite.preprocessing` | Netzbrummen abziehen (`remove_mains`) + FIR-Filterpipeline; Zwei-Signal-Filter (`filter_pipeline_dual`: Annotation 1.5 Hz, Geometrie 0.5 Hz) |
+| `vcgsuite.preprocessing` | Netzbrummen abziehen (`remove_mains`, wahlweise `zapline`) + FIR-Filterpipeline; Zwei-Signal-Filter (`filter_pipeline_dual`: Annotation 1.5 Hz, Geometrie 0.5 Hz) |
 | `vcgsuite.transform` | EASI→Frank-XYZ und 12-Kanal→Frank-XYZ (IDT/KORS/QLSV/PLSV) |
 | `vcgsuite.pipeline` | Ende-zu-Ende-Orchestrator (`load_and_process`) |
 | `vcgsuite.kinematics` | Frenet-Serret-Kinematik (Geschwindigkeit, Krümmung, Torsion) |
@@ -119,7 +119,7 @@ Ausgaben beider Notebooks stammen aus älteren Versionen mit ZapLine; der Vergle
 ## Ausführliche Dokumentation
 
 - [`docs/vcg_analysis_pipeline.md`](docs/vcg_analysis_pipeline.md) — Laden, Filtern, VCG-Transformation
-- [`docs/netzbrumm.md`](docs/netzbrumm.md) — Netzbrummen: `remove_mains`, Vergleich der Verfahren und warum ZapLine entfallen ist
+- [`docs/netzbrumm.md`](docs/netzbrumm.md) — Netzbrummen: `remove_mains`, Vergleich der Verfahren und warum ZapLine nicht mehr Standard ist
 - [`docs/vcg_beat_annotation.md`](docs/vcg_beat_annotation.md) — Frenet-Serret-Beat-Annotation, Fenstergrenzen
 - [`docs/global_delineation.md`](docs/global_delineation.md) — globale Wellengrenzen Q3/T3/M3: Prinzip und Validierung
 - [`docs/atemfrequenz.md`](docs/atemfrequenz.md) — Atemfrequenz: Suchbereich nach Herzfrequenz, Kombination (CCA), Bestätigung, Prüfung — mit Begründung und Belegen

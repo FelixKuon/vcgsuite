@@ -46,6 +46,10 @@ dev = [
     "pytest>=7.4",
     "pytest-cov>=4.1",
 ]
+vergleich = [
+    # nur für den Vergleichstest der eigenen ZapLine mit dem Original (tests/test_mains.py), sonst übersprungen
+    "meegkit>=0.1.6",
+]
 notebooks = [
     "jupyter>=1.0",
     # plotly's fig.show() rendert Grafiken inline im Notebook nur, wenn

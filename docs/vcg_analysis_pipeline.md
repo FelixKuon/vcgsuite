@@ -11,7 +11,7 @@ aus EASI- oder Standard-12-Kanal-EKG-Daten.
 > dokumentiert war, wurde **entfernt** — er war nie implementiert (weder im
 > `.py`-Export noch in den Original-Notebooks), nur in dieser Doku
 > beschrieben. Die tatsächliche Filterpipeline besteht aus genau zwei
-> Schritten: Netzbrummen abziehen (`remove_mains`, bis 0.4.0 ZapLine) + FIR-Bandpass.
+> Schritten: Netzbrummen abziehen (`remove_mains`; ZapLine, Standard bis 0.4.0, nur auf Wunsch) + FIR-Bandpass.
 
 ---
 
@@ -50,8 +50,8 @@ Rohdaten (.txt / .csv)
 | `vcgsuite.utils` | `parse_subject_id()` |
 | `vcgsuite.io.easi` | `load_easi()` |
 | `vcgsuite.io.ecg12` | `load_ecg12()` |
-| `vcgsuite.preprocessing.mains` | `remove_mains()` |
-| `vcgsuite.preprocessing.filter` | `fir_bandpass()`, `filter_pipeline()`, `filter_pipeline_dual()` |
+| `vcgsuite.preprocessing.mains` | `remove_mains()`, `zapline_dss()` |
+| `vcgsuite.preprocessing.filter` | `zapline()`, `fir_bandpass()`, `filter_pipeline()`, `filter_pipeline_dual()` |
 | `vcgsuite.transform.easi2frank` | `easi_to_frank_xyz()` + Matrizen W, T, D |
 | `vcgsuite.transform.ecg12_to_frank` | `ecg12_to_frank_xyz()` + `MATRICES`-Dict |
 | `vcgsuite.pipeline` | Ende-zu-Ende-Orchestrator `load_and_process()` |
@@ -120,7 +120,7 @@ Z = df_analysis["Z"].to_numpy()
 
 | Parameter | Default | Beschreibung |
 |-----------|---------|--------------|
-| `remove_hum` | `True` | Netzbrummen vor dem Bandpass abziehen; `False`: nur der FIR-Bandpass |
+| `remove_hum` | `True` | Netzbrummen vor dem Bandpass abziehen (`remove_mains`); `"zapline"`: stattdessen ZapLine; `False`: nur der FIR-Bandpass |
 | `fline` | `50.0` | Netzfrequenz in Hz (nur bei `remove_hum=True`; 60 in Nordamerika) |
 | `hp_cutoff` | `0.5` | FIR-Hochpass-Grenzfrequenz in Hz (Geometrie; die Annotation läuft fest mit 1.5 Hz) |
 | `hp_taps` | `None` | FIR-Taps Hochpass; `None`: 4 s Kern, passend zur Abtastrate |

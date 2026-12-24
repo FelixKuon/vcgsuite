@@ -34,7 +34,7 @@ mischen. Wer alte Zahlen reproduzieren muss, pinnt die alte Version.
   99 / 97 / 92 %, AV-Block 1. Grades 99 / 91 / 85 %, Vorhofflimmern 99 / 86 / 29 %. Die vorab festgelegte Regel ist **nicht** erfüllt
   (AV-Block: Untergrenze 82.0 statt 83 %), deshalb nur Zusatzspalte. Vorhofflattern wird zu 48 % bestätigt. Kein Rhythmusdetektor.
 
-**Netzbrummen: `remove_mains` ersetzt ZapLine, ändert Zahlen** (Begründung und Messungen: `docs/netzbrumm.md`)
+**Netzbrummen: Standard ist `remove_mains` statt ZapLine, das ändert Zahlen** (Begründung und Messungen: `docs/netzbrumm.md`)
 - ZapLine entfernt eine ganze räumliche Komponente. Bei 3 Kanälen gehört dazu immer auch ein Teil des QRS, auch ohne jedes Brummen: auf echten
   EASI-Aufnahmen (LTST, 15 Aufnahmen) im Median 32 µV Fehler, höchstens 309 µV. `preprocessing.remove_mains(signals, fs, fline)` zieht je Kanal
   einen Sinus ab, dessen Stärke und Phase es laufend aus den ruhigen Abschnitten schätzt: dort höchstens 2 µV. Am Anfang und Ende einer
@@ -42,9 +42,12 @@ mischen. Wer alte Zahlen reproduzieren muss, pinnt die alte Version.
 - **Wirkung**, zwei echte EASI-Aufnahmen über je 1 h, Unterschied je Schlag (Median / 95. Perzentil): R-Amplitude 1 bis 5 % / 7 bis 11 %, Rotation
   1 bis 3,5° / 4 bis 7°, QRS-T-Winkel 3 bis 5° / 54 bis 71°, QRS-Dauer 6 bis 8 ms / 20 bis 24 ms. Die Wellengrenzen treffen die Marken der
   LUDB praktisch gleich gut wie vorher (F1 höchstens 1 Prozentpunkt niedriger).
-- **Entfallen:** `preprocessing.zapline`, die Parameter `use_zapline` und `nremove_zap`, das Extra `zapline` und damit meegkit. Neuer Schalter:
-  `remove_hum` (Standard `True`) in `load_and_process`, `process_signals`, `filter_pipeline`, `filter_pipeline_dual`; `use_zapline=False` heißt jetzt
-  `remove_hum=False`. Alte Argumente führen zu einem `TypeError`. In Ländern mit 60 Hz `fline=60` setzen.
+- **Neuer Schalter `remove_hum`** in `load_and_process`, `process_signals`, `filter_pipeline`, `filter_pipeline_dual`: `True` (Standard) = `remove_mains`,
+  `"zapline"` = ZapLine wie bisher, `False` = nichts. Er ersetzt `use_zapline` und `nremove_zap` (alte Argumente: `TypeError`); aus
+  `use_zapline=False` wird `remove_hum=False`. Mehr als eine Komponente entfernt nur noch der direkte Aufruf `zapline(..., nremove=2)`.
+  In Ländern mit 60 Hz `fline=60` setzen.
+- ZapLine rechnet ohne meegkit (`preprocessing.mains.zapline_dss`), dieselben Werte bis auf Rundung, 2- bis 3-mal so schnell. Das Extra `zapline`
+  entfällt; meegkit braucht nur noch der Vergleichstest (Extra `vergleich`). NaN im Signal: `ValueError` statt `AssertionError`.
 - Blockweise gleich wie am Stück (`mains_margin(fs)`), 24 h mit 3 Kanälen in rund 20 s.
 
 **Schneller**

@@ -1,6 +1,7 @@
 # Netzbrumm-Entfernung: Untersuchung und Verfahren
 
-Stand: 2026-12-24. **Seit 0.5.0 ist `remove_mains` Standard** (`remove_hum=True`), ZapLine ist aus der Bibliothek entfernt. „Heute“ und „Standard“ zu
+Stand: 2026-12-24. **Seit 0.5.0 ist `remove_mains` Standard** (`remove_hum=True`), ZapLine rechnet ohne meegkit und
+bleibt wählbar (`remove_hum="zapline"`). „Heute“ und „Standard“ zu
 ZapLine meinen unten den Stand bis 0.4.0.
 Vergleich neu rechnen: `python tools/netzbrumm_vergleich.py`.
 
@@ -162,8 +163,8 @@ Die Fehlalarme zählen nur im Bereich, den die Annotierenden abdecken; die Zahle
 - Elektrode ab: Wo ein Kanal mindestens 0,2 s exakt konstant ist, wird nichts abgezogen (sonst bliebe am Rand der Nulllinie bis zu 60 µV Scheinbrummen).
 - Die Netzfrequenz muss stimmen (`fline=60` in 60-Hz-Ländern).
 
-## ZapLine im Vergleichsskript
+## ZapLine ohne meegkit
 
-`zapline_dss` in `tools/netzbrumm_vergleich.py` rechnet dasselbe wie `meegkit.dss.dss_line` 0.2.0, Abweichung höchstens 1e-12 der Signalstreuung. Zwei Eigenheiten
+`preprocessing.mains.zapline_dss` rechnet dasselbe wie `meegkit.dss.dss_line` 0.2.0, Abweichung höchstens 1e-12 der Signalstreuung. Zwei Eigenheiten
 des Originals sind nachgebildet: Es teilt zwei Kovarianzen durch n − 1 und n und zieht deshalb um den Faktor (n − 1)/n zu wenig ab, und
 eine Harmonische genau auf der Nyquist-Frequenz (50 Hz bei 500 Hz Abtastrate) wird unsymmetrisch gewichtet.

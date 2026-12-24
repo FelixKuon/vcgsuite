@@ -5,13 +5,14 @@ immer (auch in CI).
 """
 
 import logging
+import sys
 from unittest.mock import patch
 
 import numpy as np
 import pytest
 
-from vcgsuite.preprocessing import remove_mains
-from vcgsuite.preprocessing.filter import filter_pipeline, fir_bandpass
+from vcgsuite.preprocessing import remove_mains, zapline
+from vcgsuite.preprocessing.filter import filter_pipeline, filter_pipeline_dual, fir_bandpass
 
 
 def _make_signals(fs=250.0, n_seconds=10.0, n_channels=2):
@@ -123,6 +124,19 @@ def test_mains_hum_is_gone_before_the_bandpass():
     left = [abs(np.dot(fir_bandpass(remove_mains(signals, fs), fs=fs, lp_cutoff=100, lp_taps=5)[0], hum)),
             abs(np.dot(fir_bandpass(signals, fs=fs, lp_cutoff=100, lp_taps=5)[0], hum))]
     assert left[0] < 0.02 * left[1]
+
+
+def test_zapline_on_request_without_meegkit():
+    signals, fs = _make_signals(n_channels=3)
+    with patch.dict(sys.modules, {"meegkit": None}):                                     # simuliert: nicht installiert
+        out = filter_pipeline(signals, fs=fs, remove_hum="zapline")
+        ann, geo = filter_pipeline_dual(signals, fs=fs, remove_hum="zapline")
+    want = fir_bandpass(zapline(signals, fs=fs), fs=fs)
+    for a, b, c in zip(out, geo, want):
+        assert np.array_equal(a, c) and np.array_equal(b, c)
+    assert not np.allclose(out[0], filter_pipeline(signals, fs=fs)[0], atol=1e-6)
+    with pytest.raises(ValueError, match="remove_hum"):
+        filter_pipeline(signals, fs=fs, remove_hum="notch")
 
 
 def test_old_zapline_arguments_are_refused():
