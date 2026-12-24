@@ -126,6 +126,19 @@ Zum Ausführen: `pip install -e ".[zapline,viz,notebooks,validation]"` — die
 - [`docs/atemfrequenz.md`](docs/atemfrequenz.md) — Atemfrequenz: Suchbereich nach Herzfrequenz, Kombination (CCA), Bestätigung, Prüfung — mit Begründung und Belegen
 - [`CHANGELOG.md`](CHANGELOG.md) — Änderungen je Version
 
+## Lange Aufnahmen (24-Stunden-EKG)
+
+```python
+from vcgsuite import LongRecording
+
+rec = LongRecording.from_file("holter.txt", mode="easi", fs=250)
+beats = rec.analyze(workers=3)          # beats.annotations, beats.rotation, beats.table: eine Zeile je Schlag
+df = rec.window(3600, 3660)             # Signalausschnitt wie df_analysis
+```
+
+Gerechnet wird in Blöcken mit Rand; im Speicher bleiben nur die Tabellen, das Rohsignal liegt in einer temporären Datei. 24 h EASI brauchen etwa
+eine Minute und 1,5 GB. Einzelheiten und was sich gegenüber der Rechnung am Stück unterscheidet: `vcgsuite.long`.
+
 ## Herkunft & bekannte Einschränkungen
 
 Dieses Paket wurde aus einer Sammlung von Notebook-Export-Skripten migriert.

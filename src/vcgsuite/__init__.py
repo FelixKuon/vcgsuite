@@ -29,6 +29,7 @@ from .beats import compute_beat_rotation, compute_rpeak_ca, compute_vls
 from .features import merge_loop_features
 from .hrv import compute_hrv_full, build_rr_dataframe, estimate_resp_rate
 from .pipeline import load_and_process
+from .long import LongRecording
 
 __version__ = "0.5.0"
 
@@ -52,4 +53,5 @@ __all__ = [
     "build_rr_dataframe",
     "estimate_resp_rate",
     "load_and_process",
+    "LongRecording",
 ]

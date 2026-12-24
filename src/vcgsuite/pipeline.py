@@ -35,6 +35,34 @@ from .transform.easi2frank import easi_to_frank_xyz
 from .transform.ecg12_to_frank import ecg12_to_frank_xyz
 
 
+def process_signals(raw_signals: list, t: np.ndarray, mode: str, fs: int = FS, *, lead_order: list = LEAD_ORDER,
+                    transform: str = "IDT", use_zapline: bool = True, fline: float = 50.0, nremove_zap: int = 1,
+                    hp_cutoff: float = 0.5, hp_taps: int | None = None, lp_cutoff: float = 37.5, lp_taps: int = 21) -> pd.DataFrame:
+    """Rohsignale im Speicher → `df_analysis`: ZapLine, FIR-Hochpass und -Tiefpass, VCG-Transformation. Parameter und Spalten wie bei
+    `load_and_process`; `raw_signals` in der Reihenfolge V_IS, V_ES, V_AS (EASI) bzw. `lead_order` (12 Kanäle)."""
+    # Annotation läuft auf dem Legacy-Hochpass (ANNOTATION_HP), die Geometrie auf dem 0.5-Hz-Signal
+    # (hp_cutoff/hp_taps) -- LUDB-Neuvalidierung 2026-10-12. ZapLine nur einmal.
+    base = zapline(raw_signals, fs=fs, fline=fline, nremove=nremove_zap) if use_zapline else raw_signals
+    signals = fir_bandpass(base, fs=fs, lp_cutoff=lp_cutoff, lp_taps=lp_taps, **ANNOTATION_HP)
+    signals_geo = fir_bandpass(base, fs=fs, hp_cutoff=hp_cutoff, hp_taps=hp_taps,
+                               lp_cutoff=lp_cutoff, lp_taps=lp_taps)
+
+    def _vcg(sig):
+        if mode == "easi":
+            return easi_to_frank_xyz(sig[0], sig[1], sig[2])
+        return ecg12_to_frank_xyz({lead: sig[i] for i, lead in enumerate(lead_order)},
+                                  method=transform, lead_order=lead_order)
+
+    X, Y, Z = _vcg(signals)
+    Xg, Yg, Zg = _vcg(signals_geo)
+    names = ["V_IS", "V_ES", "V_AS"] if mode == "easi" else list(lead_order)
+    signal_cols = {n: signals[i] for i, n in enumerate(names)}
+    signal_cols.update({f"{n}_g": signals_geo[i] for i, n in enumerate(names)})   # Geometrie-Signal, s. geometry_frame
+    df = pd.DataFrame({"Time": t, "X": X, "Y": Y, "Z": Z, "Xg": Xg, "Yg": Yg, "Zg": Zg, **signal_cols})
+    df.attrs.update(mode=mode, fs=fs, **({"transform": transform} if mode == "12ch" else {}))
+    return df
+
+
 def load_and_process(
     # ── Pflichtparameter
     filepath: str,
@@ -167,7 +195,7 @@ def load_and_process(
     t = loaded["t"]
 
     # ─────────────────────────────────────────────
-    #  2. FILTERN  –  ZapLine → FIR HP → FIR LP
+    #  2. FILTERN UND TRANSFORMIEREN  (process_signals)
     # ─────────────────────────────────────────────
     if use_zapline:
         print(f"  [Filter] ZapLine {fline} Hz  →  Annotation HP {ANNOTATION_HP['hp_cutoff']} Hz, "
@@ -176,41 +204,13 @@ def load_and_process(
         print(f"  [Filter] ZapLine übersprungen (use_zapline=False)  →  Annotation HP {ANNOTATION_HP['hp_cutoff']} Hz, "
               f"Geometrie HP {hp_cutoff} Hz / LP {lp_cutoff} Hz")
 
-    # Annotation läuft auf dem Legacy-Hochpass (ANNOTATION_HP), die Geometrie auf dem 0.5-Hz-Signal
-    # (hp_cutoff/hp_taps) -- LUDB-Neuvalidierung 2026-10-12. ZapLine nur einmal.
-    base = zapline(raw_signals, fs=fs, fline=fline, nremove=nremove_zap) if use_zapline else raw_signals
-    signals = fir_bandpass(base, fs=fs, lp_cutoff=lp_cutoff, lp_taps=lp_taps, **ANNOTATION_HP)
-    signals_geo = fir_bandpass(base, fs=fs, hp_cutoff=hp_cutoff, hp_taps=hp_taps,
-                               lp_cutoff=lp_cutoff, lp_taps=lp_taps)
-
-    # ─────────────────────────────────────────────
-    #  3. VCG-TRANSFORMATION
-    # ─────────────────────────────────────────────
-    def _vcg(sig):
-        if mode == "easi":
-            return easi_to_frank_xyz(sig[0], sig[1], sig[2])
-        return ecg12_to_frank_xyz({lead: sig[i] for i, lead in enumerate(lead_order)},
-                                  method=transform, lead_order=lead_order)
-
-    X, Y, Z = _vcg(signals)
-    Xg, Yg, Zg = _vcg(signals_geo)
+    df_analysis = process_signals(raw_signals, t, mode, fs, lead_order=lead_order, transform=transform,
+                                  use_zapline=use_zapline, fline=fline, nremove_zap=nremove_zap,
+                                  hp_cutoff=hp_cutoff, hp_taps=hp_taps, lp_cutoff=lp_cutoff, lp_taps=lp_taps)
     print("  [VCG]    " + ("EASI → Frank XYZ  (W · T)" if mode == "easi" else f"12 Kanäle → XYZ ({transform})"))
-
-    # ─────────────────────────────────────────────
-    #  4. df_analysis ZUSAMMENSTELLEN
-    # ─────────────────────────────────────────────
-    names = ["V_IS", "V_ES", "V_AS"] if mode == "easi" else list(lead_order)
-    signal_cols = {n: signals[i] for i, n in enumerate(names)}
-    signal_cols.update({f"{n}_g": signals_geo[i] for i, n in enumerate(names)})   # Geometrie-Signal, s. geometry_frame
-
-    df_analysis = pd.DataFrame({"Time": t, "X": X, "Y": Y, "Z": Z, "Xg": Xg, "Yg": Yg, "Zg": Zg, **signal_cols})
 
     df_analysis.attrs["proband_id"] = proband_id
     df_analysis.attrs["subject_id"] = subject_id
-    df_analysis.attrs["mode"] = mode
-    df_analysis.attrs["fs"] = fs
-    if mode == "12ch":
-        df_analysis.attrs["transform"] = transform
 
     print(f"\n  df_analysis: {df_analysis.shape}  |  Proband: {subject_id}")
     print(f"{'=' * 60}\n")

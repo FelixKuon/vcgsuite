@@ -64,6 +64,11 @@ mischen. Wer alte Zahlen reproduzieren muss, pinnt die alte Version.
   um höchstens 1 µs unterscheiden, gelten als gleich (`_timeaxis.EDGE_S`). Gegenüber vorher verschiebt sich vor allem `t_S_off` um einen halben
   Abtastpunkt (rund 90 % der Schläge); Mediane der Merkmale ändern sich kaum (`theta_QT_D` 136,0° → 135,9° bzw. 69,8° → 68,9°), einzelne
   Schläge stärker (95. Perzentil 10°). Damit entfällt die in 0.4.0 unter „Bekannt“ genannte Rundung auf halben Abtastungen.
+- **Lange Aufnahmen: `LongRecording`** (`vcgsuite.long`) wertet Aufnahmen über 24 h und mehr in Blöcken zu 30 min mit 60 s Rand aus, statt das
+  ganze Signal im Speicher zu halten. 23,8 h EASI (250 Hz, 95 292 Schläge, alle Merkmale, mit Rust-Kern): 57 s und höchstens 1,5 GB mit drei
+  Blöcken gleichzeitig. Je 2 h aus zwei echten Aufnahmen: dieselben Schläge, Marken und Merkmale wie am Stück (ohne ZapLine verglichen);
+  `P_sim_m3`/`P_confirmed_m3` vergleichen mit den Schlägen des Blocks und weichen ab, ebenso ZapLine (Komponente je Block).
+- `process_signals`: Filter und VCG-Transformation von `load_and_process` für Signale, die schon im Speicher liegen.
 
 ## 0.4.0 (2026-12-10)
 
