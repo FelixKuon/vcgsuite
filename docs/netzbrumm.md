@@ -102,17 +102,37 @@ dämpft der Tiefpass 60 Hz auf 0,0002 %, deshalb ist hier das nur gefilterte Ori
 bei 54 µV; nach `remove_mains` ragt es nicht mehr über die Nachbarfrequenzen hinaus. LUDB: ganze Aufnahme mit Rand, eigenes Brummen vorher als fester
 Sinus abgezogen (Median 0,5 µV); die 3 Kanäle sind aus den 8 umgerechnet.
 
+### Zielgrößen an echtem EASI
+
+75 Ausschnitte zu 1 min aus denselben 15 Aufnahmen, Abweichung je Schlag vom Ergebnis des nur gefilterten Originals. Je Ausschnitt das 95. Perzentil der
+Schläge, davon Median / 95. Perzentil über die Ausschnitte. Gerechnet mit der Fensterkorrektur aus `claude/speicher-24h` (d6e8a87).
+
+| Größe | ZapLine, echtes Brummen | nur Tiefpass, + 200 µV | ZapLine, + 200 µV | `remove_mains`, + 200 µV |
+|---|---|---|---|---|
+| R-Zacke, ms | 4 / 20 | 0 / 4 | 4 / 25 | 0 / 0 |
+| P-Beginn, ms | 29 / 62 | 22 / 30 | 31 / 66 | 0 / 0,7 |
+| T-Ende, ms | 72 / 117 | 50 / 95 | 69 / 115 | 0 / 2 |
+| QRS-Dauer, ms | 22 / 44 | 11 / 21 | 25 / 48 | 0 / 0,6 |
+| \|R\|, % | 7 / 80 | 0,1 / 6 | 8 / 59 | 0 / 0,01 |
+| Richtung des R-Vektors, ° | 7 / 139 | 0,1 / 17 | 9 / 154 | 0 / 0 |
+| Rotation, ° | 4 / 156 | 0,05 / 7 | 5 / 166 | 0 / 0 |
+| QRS-T-Winkel, ° | 44 / 138 | 22 / 110 | 56 / 141 | 0,01 / 0,8 |
+| Atemfrequenz, 1/min (ein Wert je Ausschnitt) | 0,25 / 12 | 0 / 6 | 0,5 / 12 | 0 / 0 |
+
+`remove_mains` am echten Brummen allein: überall 0 (T-Ende nach T3 höchstens 0,06 ms). Damit ist K5 bei 250 Hz auch an echten Daten erfüllt. Der Vergleich
+bei 500 Hz unten wurde mit der Fensterkorrektur wiederholt; die Aussage bleibt gleich, die Zahlen ändern sich um höchstens 3 ms.
+
 **Zu K5 bei 500 Hz.** Der Abzug nimmt auch den 50-Hz-Anteil des Rauschens weg, und die Marken aus den Ableitungen reagieren darauf. Gemessen am
 selben EKG **ohne** Rauschen werden sie dadurch weder besser noch schlechter (T_off im Mittel 11,9 statt 12,2 ms daneben, T_on 10,2 statt 9,9). Mit 200 µV Brummen: T_off
 11,9 ms mit `remove_mains`, 16,6 mit ZapLine, 20,8 nur mit Tiefpass; P_on 2,5, 10,4 und 9,6 ms.
 
 **ZapLine und die Zielgrößen** (3 Kanäle, 250 Hz, ohne Brummen, 95. Perzentil je Aufnahme, Median und Maximum über 5 Personen): R-Zacke 4 / 4 ms, \|R\| 2 / 17 %,
-Richtung des R-Vektors 4 / 7°, Rotation 0,9 / 2,4°, QRS-Dauer 16 / 44 ms. Die Atemfrequenz blieb gleich; die simulierte Atmung ist allerdings
-deutlich, schwache Atmung ist nicht geprüft.
+Richtung des R-Vektors 4 / 7°, Rotation 0,9 / 2,4°, QRS-Dauer 16 / 44 ms. Die Atemfrequenz blieb bei der deutlichen simulierten Atmung
+gleich, an echten Daten nicht (siehe oben).
 
 ## Grenzen
 
-- Kein echtes CardioSecur-Signal geprüft; echtes Brummen nur bei EASI, 60 Hz und meist schwach. Die Zielgrößen (K5) sind nur simuliert geprüft.
+- Kein echtes CardioSecur-Signal geprüft; echtes Brummen nur bei EASI, 60 Hz und meist schwach. Die Zielgrößen (K5) sind bei 500 Hz nur simuliert geprüft.
 - Die Randwerte werden seit der Prüfung an LUDB nicht mehr mitgeschätzt (dort aufgefallener Mangel); die LUDB-Zahlen sind mit dieser Korrektur gerechnet.
 - ZapLine-plus und Levkov sind vereinfachte Nachbauten.
 - Die Einstellungen (0,3 s, zwei Durchgänge) sind an vier eigenen simulierten Personen gewählt, nicht an den Testpersonen.
