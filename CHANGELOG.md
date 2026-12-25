@@ -1,5 +1,40 @@
 # Changelog
 
+## Unveröffentlicht
+
+**Fehlerkorrektur, die Zahlen bei schnellen Rhythmen ändert: `detect_r_peaks` verliert über 150/min nicht mehr jeden zweiten Schlag**
+- Zwischen zwei R-Zacken mussten bisher immer 400 ms liegen. Über 150/min fiel deshalb meist jeder zweite Schlag weg (PTB-XL 15526: 14 statt
+  26 Schläge, 78 statt 155/min), bei unregelmäßigem Rhythmus schon ab etwa 100/min einzelne. Betroffen sind alle Versionen bis 0.5.0 und alles, was
+  auf den R-Zacken aufbaut: Herzfrequenz, RR-Abstände, HRV, Marken und Merkmale.
+- **Neu:** Der Mindestabstand folgt dem Takt der Umgebung (Median über 9 Zacken): 65 % des RR-Abstands, höchstens 400 ms (gilt bis rund 97/min), mindestens
+  200 ms (300/min). `min_rr_ms` hat dafür den Standardwert `None`. Eine Zahl gilt wie bisher fest für die ganze Aufnahme;
+  `min_rr_ms=400.0` gibt die alten Ergebnisse.
+- **Gemessen** gegen eine unabhängige Schlagsuche (Geschwindigkeit über 8 Ableitungen). An PTB-XL ist die Regel entwickelt, an CPSC 2018 nur geprüft.
+  Fehlende Schläge vorher → nachher:
+
+  | Herzfrequenz | PTB-XL (8458 Aufnahmen) | CPSC 2018 (6875 Aufnahmen) |
+  |---|---|---|
+  | bis 97/min | 198 → 196 von 82 940 | 761 → 750 von 109 208 |
+  | 97 bis 130/min | 347 → 221 von 20 806 | 1466 → 1031 von 25 710 |
+  | 130 bis 150/min | 193 → 47 von 1757 | 1157 → 371 von 5314 |
+  | 150 bis 200/min | 618 → 72 von 1314 | 2255 → 352 von 5019 |
+
+  Zacken ohne Gegenstück in der Vergleichssuche: PTB-XL 221 → 221, CPSC 1670 → 1766. Die übrigen fehlenden Schläge
+  (PTB-XL, über 97/min) liegen je etwa zur Hälfte unter der Höhenschwelle oder kommen früher als 65 % des RR-Abstands.
+- **Normale Frequenzen:** Bis 97/min bleiben 12 718 von 12 730 Aufnahmen bitgleich, in den übrigen 12 kommen echte Schläge dazu oder Störungen werden anders
+  gezählt. 65 EASI-Aufnahmen (27 103 Schläge, 45 bis 115/min) sind unverändert, ebenso die Regressionsreferenz.
+- **Warum nicht einfach ein kleinerer fester Abstand:** Die T-Spitze liegt bei langsamem Puls 300 bis 370 ms nach R. Mit festen 300 ms zählen hohe T-Wellen
+  bei 50/min mit (Simulation), mit 250 ms auch in einer echten Aufnahme (LUDB 45). Über 200/min fehlt mit 300 ms wieder jeder zweite Schlag.
+- **Grenzen:** Einzelne Frühschläge, die bei normaler Frequenz weniger als 400 ms nach dem vorigen Schlag kommen, fehlen weiterhin. T-Wellen, die im `A_abs`
+  mindestens 75 % der R-Höhe haben, können zwischen 90 und 130/min mitzählen, ebenso so hohe Zacken eines
+  Vorhofschrittmachers (Simulation; in PTB-XL nicht aufgetreten).
+- **Bekannt, nicht geändert:** Die Fenster der T-Marken sind feste Zeiten. Über 140/min liegt `t_T_off` bei 89 % der Schläge hinter der nächsten R-Zacke
+  (47 PTB-XL-Aufnahmen), `QT_ms` ist dort unbrauchbar, und meist fehlt die Grundlinie D (`VD_*` und `*_D` sind NaN). Vorher sah das nur
+  besser aus, weil jeder zweite Schlag fehlte.
+- `LongRecording` rechnet mit derselben Regel, blockweise wie am Stück; zwei Schläge in genau 200 ms Abstand gelten nicht mehr als doppelt gezählt. Der Rust-Kern
+  `vcgcore` ist unverändert.
+- `compute_vcg_dir_features` gibt `VD_tt_ang` und `VD_qq_ang` immer zurück (NaN, wenn kein Schlag eine Grundlinie D hat), wie der Rust-Kern.
+
 ## 0.5.0 (2026-12-24)
 
 **Zahlen ändern sich**, durch drei Korrekturen: Vorzeichen der VCG-Matrizen, Rundung der Fensterbreiten, Entfernung des Netzbrummens.
