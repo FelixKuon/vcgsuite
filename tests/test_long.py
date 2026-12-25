@@ -60,6 +60,32 @@ def test_blocks_equal_whole_recording(rec, whole, workers):
     _same(res.table, whole[3])
 
 
+def test_fast_rhythm_across_block_boundary(tmp_path, monkeypatch):
+    """190/min von 80 bis 120 s, die Blockgrenze (100 s) liegt mittendrin: dieselben Schläge wie am Stück, keiner fehlt oder doppelt."""
+    monkeypatch.setattr("vcgsuite.long.MIN_TAIL_S", 30.0)
+    rr = np.r_[np.full(94, 0.85), np.full(127, 60 / 190), np.full(56, 0.85)]
+    path = _synth_easi_csv(tmp_path, dur=1000.0 / 6, rr=rr)
+    df, _ = ecg.compute_vcg_kinematics(ecg.load_and_process(str(path), mode="easi"))
+    r, _ = ecg.detect_r_peaks(df)
+    rec = LongRecording.from_file(path, "easi", 250, **BLOCK)
+    res = rec.analyze(boundaries=False)
+    t = res.annotations["t_R_peak+"].to_numpy()
+    assert rec.n_blocks == 2 and len(res.table) == len(t)
+    np.testing.assert_allclose(t, r, atol=1e-6)
+    want = np.cumsum(rr)
+    assert len(t) == (want < 1000.0 / 6 - 1).sum()
+    np.testing.assert_allclose(t, want[:len(t)], atol=0.03)
+
+
+def test_beats_exactly_200_ms_apart_are_kept(monkeypatch):
+    """Der kleinste Abstand von `detect_r_peaks` gilt nicht als doppelt gezählter Schlag."""
+    rng = np.random.default_rng(0)
+    r = np.arange(2, 28, 0.2)
+    monkeypatch.setattr("vcgsuite.long.detect_r_peaks", lambda df: (r, r))
+    res = LongRecording(rng.standard_normal((30 * 250, 3)), "easi", 250).analyze(features=False, boundaries=False)
+    assert len(res.annotations) == len(r)
+
+
 def test_window_equals_whole_signal(rec, whole):
     for t0, t1 in ((0, 3), (95, 105), (160, 400)):                                # Anfang, über die Blockgrenze, Ende
         w = rec.window(t0, t1)

@@ -198,9 +198,8 @@ def compute_vcg_dir_features(df_analysis: pd.DataFrame, df_annotations: pd.DataF
     df = pd.DataFrame(recs)
     # Schlag-zu-Schlag-Winkel (Waks: TT'), nur zwischen unmittelbar aufeinanderfolgenden Schlägen mit Vektor
     for src, name in (('_tpk', 'VD_tt_ang'), ('_qpk', 'VD_qq_ang')):
-        if src in df:
-            prev = df[src].shift(1)
-            df[name] = [_ang(a, b) if isinstance(a, np.ndarray) and isinstance(b, np.ndarray) else np.nan for a, b in zip(df[src], prev)]
+        vec = df[src] if src in df else pd.Series(np.nan, index=df.index)      # kein Schlag mit Grundlinie D (schneller Rhythmus): NaN wie im Rust-Kern
+        df[name] = [_ang(a, b) if isinstance(a, np.ndarray) and isinstance(b, np.ndarray) else np.nan for a, b in zip(vec, vec.shift(1))]
     return df.drop(columns=[c for c in ('_qpk', '_tpk') if c in df.columns])
 
 

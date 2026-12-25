@@ -82,7 +82,8 @@ Führt **Multi-Feature-Voting** durch: Mehrere `(Feature, MAX/MIN)`-Strategien l
 ### 5. `vcgsuite.detection.r_peaks.detect_r_peaks(df, ...)`
 Detektiert R-Peaks im `A_abs`-Signal (Betrag der Beschleunigung) mit:
 - **Adaptiver, fensterbasierter Schwelle** (gleitendes Quantil, Standard: 95. Perzentil in 10-s-Fenstern)
-- Mindestabstand zwischen Peaks (Standard: 400 ms ≙ max. 150 bpm)
+- Mindestabstand zwischen Peaks nach dem örtlichen Takt: 65 % des RR-Abstands, höchstens 400 ms (bis rund 97/min), mindestens 200 ms (300/min).
+  Fester Abstand: `min_rr_ms=400.0` (so bis 0.5.0; verliert über 150/min meist jeden zweiten Schlag)
 - Ausgabe: Zeitpunkte, Herzfrequenz-Statistiken
 
 ### 6. `vcgsuite.detection.r_turn.detect_r_turn(df, r_peak_times)`

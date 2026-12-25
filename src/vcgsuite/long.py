@@ -28,6 +28,7 @@ from typing import Callable, Iterable, Optional
 import numpy as np
 import pandas as pd
 
+from ._timeaxis import EDGE_S
 from .annotation import add_global_boundaries, annotate_all_beats
 from .beats import compute_beat_rotation
 from .config import FS, LEAD_ORDER
@@ -41,7 +42,7 @@ MARGIN_S = 60.0          # Rand auf jeder Seite: Filter (~10 s), R-Zacken-Schwel
 MIN_TAIL_S = 300.0       # ein kürzerer Rest am Ende kommt zum vorletzten Block
 CHUNK_ROWS = 1_000_000   # Zeilen je Leseschritt
 MIN_BEATS = 3            # Block mit weniger Schlägen (Elektrode ab): keine Auswertung
-SAME_BEAT_S = 0.2        # zwei Zacken so nah beieinander an einer Blockgrenze sind derselbe Schlag
+SAME_BEAT_S = 0.2        # zwei Zacken näher beieinander sind derselbe Schlag (Blockgrenze); kleinster Abstand in `detect_r_peaks`
 EASI_COLS = ("R", "M", "L")
 
 
@@ -217,7 +218,7 @@ class LongRecording:
             raise ValueError("Keine Herzschläge erkannt.")
         frames = [None if parts[0][i] is None else pd.concat([p[i] for p in parts], ignore_index=True) for i in range(4)]
         t = frames[0]["t_R_peak+"].to_numpy(float)
-        keep = np.r_[True, np.diff(t) > SAME_BEAT_S]                        # Blockgrenze mitten auf einer Zacke
+        keep = np.r_[True, np.diff(t) > SAME_BEAT_S - EDGE_S]               # Blockgrenze mitten auf einer Zacke
         for i, frame in enumerate(frames):
             if frame is not None:
                 frames[i] = frame = frame[keep].reset_index(drop=True)

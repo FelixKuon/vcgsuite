@@ -54,12 +54,13 @@ def _ludb_csv(folder: Path) -> Path:
     return path
 
 
-def _synth_easi_csv(folder: Path, fs: int = 250, dur: float = 60.0) -> Path:
+def _synth_easi_csv(folder: Path, fs: int = 250, dur: float = 60.0, rr: np.ndarray | None = None) -> Path:
+    """`rr`: eigene Schlagabstände in s statt der rund 70/min der Referenz."""
     from vcgsuite.transform.easi2frank import W, T
     rs = np.random.RandomState(20261209)
     t = np.arange(int(fs * dur)) / fs
-    rr = 0.85 + 0.05 * np.sin(2 * np.pi * 0.25 * np.arange(200)) + 0.01 * rs.standard_normal(200)
-    beats = np.cumsum(rr)
+    standard = 0.85 + 0.05 * np.sin(2 * np.pi * 0.25 * np.arange(200)) + 0.01 * rs.standard_normal(200)
+    beats = np.cumsum(standard if rr is None else rr)
     beats = beats[beats < dur - 1]
     xyz = np.zeros((3, len(t)))
     # (Versatz s, Breite s, Richtung, Amplitude mV) für P, Q, R, S, T

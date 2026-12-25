@@ -27,11 +27,15 @@ def _chain(path, **kw):
     return geometry_frame(df), ann, ecg.compute_beat_rotation(ann, df)
 
 
-@pytest.fixture(scope="module", params=["ludb", "easi", "verrauscht"])
+@pytest.fixture(scope="module", params=["ludb", "easi", "verrauscht", "schnell"])
 def chain(request, tmp_path_factory):
     d = tmp_path_factory.mktemp("table")
     if request.param == "ludb":                             # echte Aufnahme, 12 Kanäle, 500 Hz
         return _chain(_ludb_csv(d), mode="12ch", fs=500)
+    if request.param == "schnell":                          # 180/min: keine Ruhestrecke, also nirgends eine Grundlinie D
+        geo, ann, df_r = _chain(_synth_easi_csv(d, rr=np.full(400, 1 / 3)), mode="easi", fs=250)
+        assert len(ann) > 170
+        return geo, ann, df_r
     geo, ann, df_r = _chain(_synth_easi_csv(d), mode="easi", fs=250)
     if request.param == "verrauscht":                       # Rauschen, verschobene und fehlende Marken
         rng = np.random.default_rng(1)
